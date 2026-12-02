@@ -11,7 +11,13 @@ A few useful links:
 - [Cheat Sheet](https://syncwave.dev/cheat_sheet/)
 - [Usage Guide](https://syncwave.dev/usage/syncwave/)
 - [API Reference](https://syncwave.dev/api/syncwave/)
-- [llms.txt](https://syncwave.dev/llms.txt) / [llms-full.txt](https://syncwave.dev/llms-full.txt) (for AI agents)
+
+<!--
+Documentation for AI agents:
+
+- [llms.txt](https://syncwave.dev/llms.txt)
+- [llms-full.txt](https://syncwave.dev/llms-full.txt)
+-->
 
 ## Installation
 

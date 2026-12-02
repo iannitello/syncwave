@@ -32,17 +32,116 @@ Requires Python 3.10+.
 
 Changing a value in Python changes the JSON file, and vice versa. Data is validated on each side.
 
+??? note "Code: basic store"
+
+    The video shows a Python REPL alongside `syncstores/numbers.json` (starting with `[1, 2, 3]`). Changes on either side show up on the other right away.
+
+    ```python
+    from syncwave import Syncwave
+
+    syncwave = Syncwave()  # create an instance
+
+    syncwave  # dict-like, an item is a store, now empty
+    # <Syncwave {}>
+
+    # create a store with a type and a name
+    syncwave.create_store(list[int], name="numbers")
+    # [1, 2, 3]
+
+    syncwave  # now holds the store, data loaded from JSON
+    # <Syncwave {'numbers': [1, 2, 3]}>
+
+    syncwave["numbers"]  # use to read and write the JSON
+    # [1, 2, 3]
+
+    # Mutations and external file edits:
+
+    syncwave["numbers"] = []  # change the data here, and the JSON file changes
+    syncwave["numbers"] = [1, 2, 3]  # again
+    # Edit syncstores/numbers.json to [1, 2, 3, 4]
+    syncwave["numbers"]  # `syncwave["numbers"]` reacts to the change
+    # [1, 2, 3, 4]
+    # Write invalid data into syncstores/numbers.json (rejected and reverted)
+    syncwave["numbers"]  # invalid edit doesn't reach the store
+    # [1, 2, 3, 4]
+    syncwave["numbers"] = []
+    ```
+
 **Reactive store:**
 
 <video autoplay muted loop playsinline style="pointer-events: none; user-select: none; width: 100%;"><source src="assets/reactive.mp4" type="video/mp4"></video>
 
 The store now uses a reactive type. `numbers` is a live handle on the store: mutating it in place changes the file, and it gets updated when the file changes.
 
+??? note "Code: reactive store"
+
+    The video shows a Python REPL alongside `syncstores/numbers.json` (starting with `[1, 2, 3]`).
+
+    ```python
+    from syncwave import SyncList, Syncwave
+
+    syncwave = Syncwave()  # create an instance
+
+    # use a reactive type to create the store
+    numbers = syncwave.create_store(SyncList[int], name="numbers")
+
+    numbers  # a live handle, use to read and write the JSON
+    # <[1, 2, 3] (live)>
+
+    # Mutations and external file edits:
+
+    numbers.clear()  # mutate in place, and the JSON file updates
+    numbers.append(1)
+    numbers.extend([2, 3])
+    # Edit syncstores/numbers.json to [1, 2, 3, 4]
+    numbers  # a change in the JSON file is reflected in `numbers`
+    # <[1, 2, 3, 4] (live)>
+    syncwave["numbers"] = [1, 2, 3]  # changes both the JSON file and `numbers`
+    numbers  # reacted to the previous change
+    # <[1, 2, 3] (live)>
+    del syncwave["numbers"]  # deletes the store and file, and kills the reference
+    numbers  # is now dead
+    # <[1, 2, 3] (dead)>
+    ```
+
 **Reactive model:**
 
 <video autoplay muted loop playsinline style="pointer-events: none; user-select: none; width: 100%;"><source src="assets/model.mp4" type="video/mp4"></video>
 
 With the `store` decorator, a reactive model can be defined and used in a store in one step. The store is reactive, and so is every instance.
+
+??? note "Code: reactive model"
+
+    The video shows a Python REPL alongside `syncstores/customers.json` (starting with `[{"name": "Alice", "age": 25}]`).
+
+    ```python
+    from syncwave import SyncModel, Syncwave
+
+    syncwave = Syncwave()  # create an instance
+
+
+    @syncwave.store(name="customers")  # use the model in a store
+    class Customer(SyncModel):  # create a new reactive model
+        name: str
+        age: int
+
+
+    customers = syncwave["customers"]  # a live reference
+    customers  # holds the data loaded from the JSON file
+    # <[<Customer(name='Alice', age=25) (live)>] (live)>
+
+    # Mutations and external file edits:
+
+    customers.append(Customer(name="Bob", age=30))  # new customer
+    bob = customers[1]  # a new live reference
+    bob.age += 1  # age is now 31, written to the JSON file
+    # Edit Bob's age to 32 in syncstores/customers.json
+    bob  # reacts to the change in the JSON file
+    # <Customer(name='Bob', age=32) (live)>
+    # Remove Bob's entry from syncstores/customers.json
+    bob  # removing the entry in JSON kills the `bob` reference
+    # <Customer(name='Bob', age=32) (dead)>
+    ```
 
 ## Documentation
 
