@@ -185,7 +185,8 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
             tp: Type of the store, e.g. `list[int]`, `SyncSet[str]`, or a `SyncModel`.
             name: Name of the store, used as its key and as its file name.
             default: Initial value, used if the file is missing or empty. Required when
-                no empty value (`{}`, `[]`, `""`, or `None`) fits `tp`.
+                no empty value (`{}`, `[]`, `""`, or `None`) fits `tp`. Omit to pass no
+                default (`void` is an internal sentinel).
 
         Returns:
             The store's value: the live object for a reactive type, a copy otherwise.
@@ -242,7 +243,8 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
                 or `None` for no wrapping. `"auto"` picks `None` for a `SyncRoot`, a
                 `SyncDict` if the model has a `key` field, and `SyncList` otherwise.
             default: Initial value, used if the file is missing or empty. Pass plain
-                data (e.g. a `dict` or a `list`), not an instance.
+                data (e.g. a `dict` or a `list`), not an instance. Omit to pass no
+                default (`void` is an internal sentinel).
 
         Returns:
             A decorator that creates the store and returns the class unchanged.

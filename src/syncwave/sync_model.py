@@ -281,7 +281,8 @@ def sync_dataclass(
         slots: Must be `False`: reactive objects need a `__dict__`.
 
     Returns:
-        The decorated class, or a decorator if `_cls` is omitted.
+        The decorated class, or a decorator if `_cls` is omitted. `SyncDataclass` is
+        a typing protocol and is not exported at runtime.
 
     """
     if unsafe_hash:
