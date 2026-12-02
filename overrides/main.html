@@ -25,6 +25,9 @@
     {% set og_title = config.site_name %}
   {% endif %}
   {% set og_description = page.meta.description if page.meta and page.meta.description else config.site_description %}
+  {% if page.meta and page.meta.robots %}
+    <meta name="robots" content="{{ page.meta.robots }}">
+  {% endif %}
   <meta property="og:site_name" content="{{ config.site_name }}">
   <meta property="og:type" content="website">
   <meta property="og:title" content="{{ og_title }}">

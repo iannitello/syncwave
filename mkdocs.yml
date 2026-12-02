@@ -103,7 +103,7 @@ plugins:
       sections:
         Get Started:
           - index.md
-          - cheat_sheet.md
+          - cheat_sheet_llm.md
         Usage:
           - usage/syncwave.md
           - usage/collections.md
