@@ -1,3 +1,7 @@
+---
+description: Understand Syncwave's reactive chain, in-place updates, reference identity, union types, and INERT, LIVE, and DEAD states.
+---
+
 # Reactivity
 
 This page explains the reactive system. The three previous pages, [Syncwave](./syncwave/), [Collections](./collections/), and [Models](./models/), already cover most of it, but this page puts everything in one place and adds some details.

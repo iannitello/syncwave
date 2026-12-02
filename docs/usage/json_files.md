@@ -1,3 +1,7 @@
+---
+description: How Syncwave handles JSON Schema validation, atomic debounced writes, external file edits, deletions, and thread safety.
+---
+
 # JSON Files
 
 Up to now, the JSON files stayed in the background: you changed a store, and its file followed. This page looks at that disk side of Syncwave in more detail.

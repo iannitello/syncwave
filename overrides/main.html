@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block htmltitle %}
+  {% set is_home = page.is_homepage or page.url == "" %}
+  {% if is_home %}
+    <title>Syncwave - Live JSON Data Store for Python</title>
+  {% elif page.meta and page.meta.title %}
+    <title>{{ page.meta.title }} - {{ config.site_name }}</title>
+  {% elif page.title %}
+    <title>{{ page.title | striptags }} - {{ config.site_name }}</title>
+  {% else %}
+    <title>{{ config.site_name }}</title>
+  {% endif %}
+{% endblock %}
+
+{% block extrahead %}
+  {% set is_home = page.is_homepage or page.url == "" %}
+  {% if is_home %}
+    {% set og_title = "Syncwave - Live JSON Data Store for Python" %}
+  {% elif page.meta and page.meta.title %}
+    {% set og_title = page.meta.title ~ " - " ~ config.site_name %}
+  {% elif page.title %}
+    {% set og_title = (page.title | striptags) ~ " - " ~ config.site_name %}
+  {% else %}
+    {% set og_title = config.site_name %}
+  {% endif %}
+  {% set og_description = page.meta.description if page.meta and page.meta.description else config.site_description %}
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ og_description }}">
+  {% if page.canonical_url %}
+    <meta property="og:url" content="{{ page.canonical_url }}">
+  {% endif %}
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ og_title }}">
+  <meta name="twitter:description" content="{{ og_description }}">
+  <link rel="alternate" type="text/plain" href="{{ config.site_url }}llms.txt" title="LLMs.txt">
+  {% if is_home %}
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Syncwave",
+        "description": "A Python library that turns plain JSON files into a live data store, two-way synced with your Python objects and validated with Pydantic.",
+        "url": "https://syncwave.dev/",
+        "codeRepository": "https://github.com/iannitello/syncwave",
+        "programmingLanguage": "Python",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": {
+          "@type": "Person",
+          "name": "Lucas Iannitello"
+        },
+        "sameAs": [
+          "https://github.com/iannitello/syncwave",
+          "https://pypi.org/project/syncwave/"
+        ]
+      }
+    </script>
+  {% endif %}
+{% endblock %}

@@ -1,3 +1,7 @@
+---
+description: Define reactive Pydantic models with SyncModel, SyncRoot, @sync_dataclass, and the @syncwave.store decorator.
+---
+
 # Models
 
 ??? abstract "API Reference"

@@ -1,3 +1,7 @@
+---
+description: Quick reference for Syncwave stores, reactive collections, SyncModel, SyncRoot, sync_dataclass, and lifecycle states.
+---
+
 # Cheat Sheet
 
 ## Basics
