@@ -47,9 +47,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "fastapi[standard]>=0.141.1",
+    "fastapi[standard]>=0.162.0",
     "mkdocstrings-python>=2.0.9",
-    "ruff>=0.16.9",
+    "ruff>=0.17.3",
     "ty>=0.0.84",
     "zensical>=0.0.67",
 ]
