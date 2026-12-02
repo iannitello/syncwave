@@ -1,3 +1,7 @@
+---
+description: Use SyncDict, SyncList, and SyncSet for live, two-way JSON persistence with nesting, key validation, and lifecycle states.
+---
+
 # Collections
 
 ??? abstract "API Reference"

@@ -1,3 +1,7 @@
+---
+description: Learn how to create Syncwave stores, read and write JSON-backed data, validate changes with Pydantic, and use reactive types.
+---
+
 # Syncwave
 
 ??? abstract "API Reference"
