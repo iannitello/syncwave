@@ -11,6 +11,7 @@ A few useful links:
 - [Cheat Sheet](https://syncwave.dev/cheat_sheet/)
 - [Usage Guide](https://syncwave.dev/usage/syncwave/)
 - [API Reference](https://syncwave.dev/api/syncwave/)
+- [llms.txt](https://syncwave.dev/llms.txt) / [llms-full.txt](https://syncwave.dev/llms-full.txt) (for AI agents)
 
 ## Installation
 
@@ -25,6 +26,39 @@ pip install syncwave
 ```
 
 Requires Python 3.10+.
+
+## Quick Start
+
+```python
+from syncwave import SyncList, SyncModel, Syncwave
+
+syncwave = Syncwave()
+
+
+@syncwave.store(name="customers")
+class Customer(SyncModel):
+    name: str
+    age: int
+
+
+customers: SyncList[Customer] = syncwave["customers"]
+customers.append(Customer(name="Alice", age=25))
+
+customers[0].age = 26  # validated and written to syncstores/customers.json
+```
+
+This creates `syncstores/customers.json`:
+
+```json
+[
+  {
+    "name": "Alice",
+    "age": 26
+  }
+]
+```
+
+Edit that file while your program runs and `customers` updates in place.
 
 ## What Is Syncwave
 
