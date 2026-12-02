@@ -116,10 +116,10 @@ class Reactive(Generic[Context_T]):
         cls.__syncwave_is_reactive__ = True
         super().__init_subclass__(**kwargs)
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """Raise `TypeError`: `Reactive` itself cannot be instantiated."""
-        if type(self) is Reactive:
+    def __new__(cls, *args: Any, **kwargs: Any) -> Self:  # ruff: ignore[undocumented-public-method]
+        if cls is Reactive:
             raise TypeError("`Reactive` is a base class and cannot be instantiated.")
+        return super().__new__(cls)
 
     def __syncwave_init__(self, sref: StoreRef, ctx: Context_T) -> None:
         raise NotImplementedError
