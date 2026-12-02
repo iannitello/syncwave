@@ -98,7 +98,7 @@ plugins:
         api/index.md: api/syncwave.md
   - llmstxt:
       markdown_description: |
-        A Python library (3.10+, built on Pydantic, pre-1.0). Each store is a JSON file, two-way synced with a Python value and validated by Pydantic. Plain values are copied on read and write, reactive types are live handles.
+        A Python library (3.11+, built on Pydantic, pre-1.0). Each store is a JSON file, two-way synced with a Python value and validated by Pydantic. Plain values are copied on read and write, reactive types are live handles.
       full_output: llms-full.txt
       sections:
         Get Started:

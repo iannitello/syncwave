@@ -6,8 +6,8 @@ from functools import partial
 from inspect import isclass
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypeVar, cast
-from typing_extensions import Never, TypeForm
+from typing import TYPE_CHECKING, Any, Literal, Never, NoReturn, TypeVar, cast
+from typing_extensions import TypeForm
 
 from pydantic import BaseModel, PydanticSchemaGenerationError, TypeAdapter
 from pydantic.dataclasses import is_pydantic_dataclass

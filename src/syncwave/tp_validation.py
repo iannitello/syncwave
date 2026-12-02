@@ -16,8 +16,16 @@ from ipaddress import (
 from pathlib import Path
 from re import Pattern
 from types import UnionType
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_origin
-from typing_extensions import Never
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    Literal,
+    Never,
+    Union,
+    get_args,
+    get_origin,
+)
 from uuid import UUID
 
 from pydantic import (
@@ -99,7 +107,7 @@ def collection_wrap(
         if "key" in cls.__pydantic_fields__:
             key_tp = _field_annotation(cls.__pydantic_fields__["key"])
             _validate_dict_key_tp(key_tp)
-            return SyncDict[key_tp, cls]
+            return SyncDict[key_tp, cls]  # ty: ignore[invalid-type-form]
         return SyncList[cls]
 
     origin: Any = get_origin(collection) or collection  # Any for type checkers
@@ -267,7 +275,7 @@ def _field_annotation(field_info: FieldInfo) -> Any:
         return tp
     if not isinstance(discriminator, Discriminator):
         discriminator = Discriminator(discriminator)
-    return Annotated[tp, discriminator]
+    return Annotated[tp, discriminator]  # ty: ignore[invalid-type-form]
 
 
 def _get_sync_dict_ctx(tp: type[SyncDict[KT, VT]]) -> SyncDictCtx[KT, VT]:

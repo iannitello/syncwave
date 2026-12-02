@@ -19,8 +19,18 @@ from copy import deepcopy
 from dataclasses import dataclass
 from inspect import isclass
 from types import GenericAlias
-from typing import Any, Generic, NoReturn, SupportsIndex, final, get_args, get_origin
-from typing_extensions import Self, TypeVar
+from typing import (
+    Any,
+    Generic,
+    NoReturn,
+    Self,
+    SupportsIndex,
+    TypeAlias,
+    final,
+    get_args,
+    get_origin,
+)
+from typing_extensions import TypeVar
 
 from pydantic import GetCoreSchemaHandler as Handler, TypeAdapter
 from pydantic_core import SchemaSerializer, core_schema as cs
@@ -157,7 +167,7 @@ class SyncDict(MutableMapping[KT, VT], Reactive[SyncDictCtx[KT, VT]], _syncwave=
 
     __data: dict[KT, VT]
     __syncwave_ctx__: SyncDictCtx[KT, VT]
-    __syncwave_validated_as__: type[SyncDict[KT, VT]]
+    __syncwave_validated_as__: type[Self]
     __pydantic_serializer__: SchemaSerializer
 
     def __init__(
@@ -383,7 +393,7 @@ class SyncList(MutableSequence[VT], Reactive[SyncListCtx[VT]], _syncwave=True):
 
     __data: list[VT]
     __syncwave_ctx__: SyncListCtx[VT]
-    __syncwave_validated_as__: type[SyncList[VT]]
+    __syncwave_validated_as__: type[Self]
     __pydantic_serializer__: SchemaSerializer
 
     def __init__(self, iterable: Iterable[VT] = ()) -> None:
@@ -644,7 +654,7 @@ class SyncSet(MutableSet[VT], Reactive[SyncSetCtx[VT]], _syncwave=True):
     # SyncSet cannot hold reactive items because a reactive item is mutable
     __data: set[VT]
     __syncwave_ctx__: SyncSetCtx[VT]
-    __syncwave_validated_as__: type[SyncSet[VT]]
+    __syncwave_validated_as__: type[Self]
     __pydantic_serializer__: SchemaSerializer
 
     def __init__(self, iterable: Iterable[VT] = ()) -> None:
@@ -745,7 +755,8 @@ class SyncSet(MutableSet[VT], Reactive[SyncSetCtx[VT]], _syncwave=True):
 
 
 CT = TypeVar("CT", bound=SyncDict[Any, Any] | SyncList[Any] | SyncSet[Any])
-ValFn, SerFn = cs.NoInfoWrapValidatorFunction, cs.WrapSerializerFunction
+ValFn: TypeAlias = cs.NoInfoWrapValidatorFunction
+SerFn: TypeAlias = cs.WrapSerializerFunction
 
 
 def _validator_factory(tp: type[CT], new: F[[Any], CT], unwrap: F[[CT], Any]) -> ValFn:

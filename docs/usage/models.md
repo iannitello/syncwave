@@ -207,7 +207,7 @@ An instance you get from a store is **live**:
 
 ```python
 settings = syncwave["settings"]
-print(settings.sync_state)  # SyncState.LIVE
+print(settings.sync_state)  # live
 ```
 
 You can assign a whole new value to the store and Syncwave updates the live instance in place:
@@ -590,7 +590,7 @@ A class decorated with `@sync_dataclass` behaves like a `SyncModel` regarding re
 
 !!! warning "Mutable defaults"
 
-    Dataclasses don't accept mutable defaults. A field like `tags: list[str] = []` raises an error when the class is defined, and so do `SyncList()`[^2] and any other unhashable default. `BaseModel` and `SyncModel` don't have this restriction because Pydantic copies mutable defaults for each instance.
+    Dataclasses don't accept mutable defaults. A field like `tags: list[str] = []` raises an error when the class is defined, and so do `SyncList()` and any other unhashable default. `BaseModel` and `SyncModel` don't have this restriction because Pydantic copies mutable defaults for each instance.
 
     To use a mutable default on dataclasses you need to use a factory:
 
@@ -603,8 +603,6 @@ A class decorated with `@sync_dataclass` behaves like a `SyncModel` regarding re
         normal_list: list[str] = field(default_factory=list)
         sync_list: SyncList[str] = field(default_factory=SyncList)
     ```
-
-[^2]: Before Python 3.11, `SyncList()` doesn't raise an error, but still don't use it there.
 
 The class decorated with `@sync_dataclass` keeps its own class hierarchy, so it doesn't inherit from `Reactive`. For example, `issubclass(Point, Reactive)` and `isinstance(Point(), Reactive)` both return `False`. To check whether a dataclass is reactive, Syncwave provides the function [`is_sync_dataclass`](../api/sync_model/#syncwave.is_sync_dataclass).
 

@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Lucas Iannitello", email = "lucas.iannitello@protonmail.com" },
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.13.5",
     "typing-extensions>=4.16.0",
@@ -23,7 +23,6 @@ classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -47,16 +46,12 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "fastapi[standard]>=0.162.0",
-    "mkdocstrings-python>=2.0.9",
-    "ruff>=0.17.3",
-    "ty>=0.0.84",
-    "zensical>=0.0.67",
+    "fastapi[standard]>=0.165.0",
+    "mkdocstrings-python>=2.0.11",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
+    "zensical>=0.1.5",
 ]
-
-[tool.uv]
-exclude-newer = "28 days"
-exclude-newer-package = { uv_build = false, zensical = false }
 
 [tool.ruff.format]
 preview = true

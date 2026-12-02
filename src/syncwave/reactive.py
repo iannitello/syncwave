@@ -2,11 +2,21 @@ from __future__ import annotations
 
 from collections.abc import Callable as F
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from functools import wraps
 from threading import RLock
-from typing import Any, Generic, Literal, ParamSpec, Protocol, TypeVar, cast, final
-from typing_extensions import Self, TypeIs
+from typing import (
+    Any,
+    Generic,
+    Literal,
+    ParamSpec,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+    final,
+)
+from typing_extensions import TypeIs
 
 from .errors import DeadReferenceError, unreachable
 
@@ -50,7 +60,7 @@ class StoreRef:
     on_change: F[[], None]
 
 
-class SyncState(str, Enum):
+class SyncState(StrEnum):
     """Lifecycle state of a reactive object.
 
     - `INERT`: created directly, not connected to any store.

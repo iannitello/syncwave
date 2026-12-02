@@ -100,7 +100,7 @@ from syncwave import SyncList, Syncwave
 syncwave = Syncwave()
 
 numbers = syncwave.create_store(SyncList[int], name="numbers")
-print(numbers.sync_state)  # SyncState.LIVE
+print(numbers.sync_state)  # live
 ```
 
 When you call `create_store`, an initial value (coming from the file or `default`) is loaded, and when that value enters the store it becomes a live `SyncList`. Mutating `numbers` updates the store and its JSON file, and changes to the file update `numbers`. Reading the store, like `syncwave["numbers"]`, gives you that same live object.
