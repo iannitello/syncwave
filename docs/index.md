@@ -22,7 +22,7 @@ Install from [PyPI](https://pypi.org/project/syncwave/).
     pip install syncwave
     ```
 
-Requires Python 3.10+.
+Requires Python 3.11+.
 
 ## Demo
 

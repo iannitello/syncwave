@@ -4,8 +4,17 @@ import contextlib
 from copy import deepcopy
 from dataclasses import dataclass, field
 from inspect import isclass
-from typing import TYPE_CHECKING, Any, Final, Generic, TypeGuard, TypeVar, overload
-from typing_extensions import Self, TypeIs, dataclass_transform
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Final,
+    Generic,
+    Self,
+    TypeGuard,
+    TypeVar,
+    overload,
+)
+from typing_extensions import TypeIs, dataclass_transform
 
 from pydantic import BaseModel, GetCoreSchemaHandler as Handler, RootModel, TypeAdapter
 from pydantic.dataclasses import dataclass as py_dataclass, is_pydantic_dataclass
