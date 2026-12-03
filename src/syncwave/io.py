@@ -131,6 +131,7 @@ class _IO:
             timer.start()
 
     def read_json(self, path: Path) -> str:
+        # Internal test helper: respects pending writes to avoid debounce races.
         with self._lock:
             if path in self._pending_writes:
                 pending = self._pending_writes[path]
@@ -138,10 +139,20 @@ class _IO:
         return path.read_text(encoding=self.ENCODING)
 
     def write_json(self, path: Path, text: str) -> None:
+        # Internal test helper: cancels pending writes and writes atomically.
         with self._lock:
             if path in self._pending_writes:
                 self._pending_writes.pop(path).timer.cancel()
-        self._atomic_write(path, text)
+            self._atomic_write(path, text)
+
+    def flush(self, path: Path) -> None:
+        with self._lock:
+            pending = self._pending_writes.pop(path, None)
+            if pending is None:
+                return
+            pending.timer.cancel()
+            text = self._serialize(pending.value, pending.ta)
+            self._atomic_write(path, text)
 
     def _scheduled_write(self, path: Path) -> None:
         with self._lock:
@@ -151,15 +162,15 @@ class _IO:
             except KeyError:
                 return  # A newer `dump` or `write_json` has taken over, nothing to do.
 
-        # Only guarded `_serialize`: runs on a timer thread (the traceback is useless).
-        try:
-            text = self._serialize(pending.value, pending.ta)
-        except PydanticSerializationError as e:
-            # Failing here is a bug. The value comes from a store, it should serialize.
-            err = f"An invalid value reached the store associated with file '{path}'."
-            unreachable(err, from_=e)
+            # Only guarded `_serialize`: runs on a timer thread (useless traceback).
+            try:
+                text = self._serialize(pending.value, pending.ta)
+            except PydanticSerializationError as e:
+                # Failing here is a bug: values from a store must serialize.
+                err = f"An invalid value reached the store: '{path}'."
+                unreachable(err, from_=e)
 
-        self._atomic_write(path, text)
+            self._atomic_write(path, text)
 
     def _atomic_write(self, path: Path, text: str) -> None:
         fd, tmp_path = mkstemp(prefix=watcher.TMP_FILE_PREFIX, dir=path.parent)

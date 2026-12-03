@@ -6,7 +6,8 @@ from functools import partial
 from inspect import isclass
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, Any, Literal, Never, NoReturn, TypeVar, cast
+from types import TracebackType
+from typing import TYPE_CHECKING, Any, Literal, Never, NoReturn, Self, TypeVar, cast
 from typing_extensions import TypeForm
 
 from pydantic import BaseModel, PydanticSchemaGenerationError, TypeAdapter
@@ -22,6 +23,7 @@ from .reactive import (
     SyncState,
     UnionCtx,
     is_reactive,
+    simple_live_guard,
     union_key,
 )
 from .sync_collection import SyncDict, SyncList
@@ -74,8 +76,6 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
 
     """
 
-    __syncwave_state__ = SyncState.LIVE
-
     def __init__(self, root_path: str | Path = "syncstores") -> None:
         """Create a `Syncwave` instance.
 
@@ -88,6 +88,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         io.create_dir(root)
         self.__root_path = root
         self.__stores: dict[str, tuple[Any, StoreInfo]] = {}
+        self.__syncwave_state__ = SyncState.LIVE
 
     @property
     def root_path(self) -> Path:
@@ -101,6 +102,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         """
         return self.__root_path
 
+    @simple_live_guard
     def __getitem__(self, key: str) -> Any:
         if key not in self.__stores:
             raise KeyError(f"Store '{key}' does not exist.")
@@ -111,6 +113,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
                 unreachable()
             return detach(value, store_info.type_adapter)
 
+    @simple_live_guard
     def __setitem__(self, key: str, value: Any) -> None:
         if key not in self.__stores:
             raise KeyError(
@@ -122,6 +125,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         with store_info.sref.lock:
             self.__set_store(key, value)
 
+    @simple_live_guard
     def __delitem__(self, key: str) -> None:
         if key not in self.__stores:
             raise KeyError(f"Store '{key}' does not exist.")
@@ -134,10 +138,12 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         del self.__stores[key]
         io.remove_file(store_info.path)
 
+    @simple_live_guard
     def __iter__(self) -> Iterator[str]:
         # first convert to a list so the iterator is over a frozen object
         return iter(list(self.__stores.keys()))
 
+    @simple_live_guard
     def __len__(self) -> int:
         return len(self.__stores)
 
@@ -146,6 +152,8 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         return "{" + items + "}"
 
     def __repr__(self) -> str:
+        if self.__syncwave_state__ is SyncState.DEAD:
+            return "<Syncwave (dead)>"
         items = {k: v[0] for k, v in self.__stores.items()}
         return f"<Syncwave {items!r}>"
 
@@ -155,11 +163,13 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
     def __deepcopy__(self, memo: dict[int, Any]) -> NoReturn:
         raise TypeError("A `Syncwave` instance cannot be copied.")
 
+    @simple_live_guard
     def __eq__(self, other: Any, /) -> bool:
         return True if other is self else NotImplemented
 
     __hash__ = None
 
+    @simple_live_guard
     def create_store(self, tp: TypeForm[T], /, *, name: str, default: Any = void) -> T:
         """Create a store, persisted to `<root_path>/<name>.json` and two-way synced.
 
@@ -201,6 +211,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         value, store_info = self.__stores[name]
         return detach(value, store_info.type_adapter)
 
+    @simple_live_guard
     def store(
         self,
         *,
@@ -278,6 +289,51 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
             )
 
         return decorator
+
+    def close(self) -> None:
+        """Close the instance, flushing pending writes and stopping file sync.
+
+        Stops watching every store's file without deleting the JSON files on disk,
+        marks all live reactive references and this instance as dead, and is safe to
+        call more than once.
+
+        Can also be used via a `with` statement to close the instance automatically on
+        exit.
+
+        Example:
+        ```python
+        from syncwave import SyncList, Syncwave
+
+        with Syncwave() as syncwave:
+            tags = syncwave.create_store(SyncList[str], name="tags")
+            tags.append("python")
+        ```
+
+        """
+        if self.__syncwave_state__ is SyncState.DEAD:
+            return
+        self.__syncwave_state__ = SyncState.DEAD
+        try:
+            for value, store_info in self.__stores.values():
+                watcher.unwatch(store_info.path)
+                with store_info.sref.lock:
+                    io.flush(store_info.path)
+                    if is_reactive(value):
+                        value.__syncwave_kill__()
+        finally:
+            self.__stores.clear()
+
+    @simple_live_guard
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        self.close()
 
     def __create_store(self, tp: TypeForm[Any], name: str, default: Any) -> None:
         try:
