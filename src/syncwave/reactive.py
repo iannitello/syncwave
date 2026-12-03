@@ -256,6 +256,19 @@ def mut_reactive_op(inert_fn: F, unwrap: F = _id) -> F[[F[X, Y]], F[X, None]]:
     return decorator
 
 
+def simple_live_guard(fn: F[X, Y]) -> F[X, Y]:
+    @wraps(fn)
+    def wrapper(*args: X.args, **kwargs: X.kwargs) -> Y:
+        self = cast(ReactiveLike, args[0])
+        if self.__syncwave_state__ is not SyncState.LIVE:
+            if self.__syncwave_state__ is SyncState.INERT:
+                unreachable()
+            raise DeadReferenceError(reference=self)
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
 RT = TypeVar("RT", bound=ReactiveLike)
 
 

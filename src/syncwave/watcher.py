@@ -34,7 +34,6 @@ class _Watcher:
 
         self._observer = Observer()
         self._event_handler = _EventHandler(self)
-        self._observer.start()
 
     def watch(
         self,
@@ -48,6 +47,8 @@ class _Watcher:
 
         dir_path = file_path.parent
         with self._lock:
+            if not self._observer.is_alive():
+                self._observer.start()
             if dir_path not in self._watched_dirs:
                 w = self._observer.schedule(self._event_handler, str(dir_path))
                 self._watched_dirs[dir_path] = (w, set())
