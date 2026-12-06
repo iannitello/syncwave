@@ -13,8 +13,8 @@ strict: true
 theme:
   name: material
   custom_dir: overrides
-  favicon: "favicon.png"
-  logo: "logo.svg"
+  favicon: "assets/favicon.png"
+  logo: "assets/logo.svg"
   language: en
 
   palette:
@@ -97,7 +97,9 @@ plugins:
         usage/index.md: usage/syncwave.md
   - llmstxt:
       markdown_description: |
-        A Python library (3.11+, built on Pydantic, pre-1.0). Each store is a JSON file, two-way synced with a Python value and validated by Pydantic. Plain values are copied on read and write, reactive types are live handles.
+        Syncwave keeps Python objects and plain JSON files synchronized in both directions, with Pydantic validating every change from either side. A `Syncwave` instance manages named stores (one JSON file per store). Plain Python types are copied on read and write, while reactive types (`SyncDict`, `SyncList`, `SyncSet`, `SyncModel`, `SyncRoot`, `@sync_dataclass`) act as live handles: in-place mutations write to disk, and external file edits update the objects in place.
+
+        Install with `uv add syncwave` or `pip install syncwave` (Python 3.11+, pre-1.0). For the complete documentation in a single file, see [llms-full.txt](https://syncwave.dev/llms-full.txt).
       full_output: llms-full.txt
       sections:
         Get Started:

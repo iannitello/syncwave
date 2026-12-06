@@ -1,6 +1,34 @@
-# Syncwave
-
-A Python library that turns plain JSON files into a live data store, two-way synced with your Python objects.
+<p align="center">
+  <a href="https://syncwave.dev/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://syncwave.dev/assets/logo-banner-dark.png">
+      <img src="https://syncwave.dev/assets/logo-banner.png" alt="Syncwave" width="420">
+    </picture>
+  </a>
+</p>
+<p align="center">
+  <em>Turn plain JSON files into a live data store, two-way synced with your Python objects.</em>
+</p>
+<p align="center">
+  <a href="https://github.com/iannitello/syncwave/actions/workflows/ci.yml?query=branch%3Amain">
+    <img src="https://img.shields.io/github/actions/workflow/status/iannitello/syncwave/ci.yml?branch=main&logo=github&label=CI" alt="CI">
+  </a>
+  <a href="https://github.com/iannitello/syncwave/actions/workflows/ci.yml?query=branch%3Amain">
+    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/iannitello/syncwave/badges/coverage.json" alt="Coverage">
+  </a>
+  <a href="https://pypi.org/project/syncwave/">
+    <img src="https://img.shields.io/pypi/v/syncwave.svg?color=brightgreen" alt="PyPI">
+  </a>
+  <a href="https://pypi.org/project/syncwave/">
+    <img src="https://img.shields.io/pypi/pyversions/syncwave.svg" alt="Supported Python versions">
+  </a>
+  <a href="https://github.com/iannitello/syncwave/blob/main/LICENSE">
+    <img src="https://img.shields.io/github/license/iannitello/syncwave.svg?color=brightgreen" alt="License">
+  </a>
+  <a href="https://syncwave.dev/llms.txt">
+    <img src="https://img.shields.io/badge/llms.txt-brightgreen" alt="llms.txt">
+  </a>
+</p>
 
 ## Documentation
 
@@ -10,14 +38,8 @@ A few useful links:
 
 - [Cheat Sheet](https://syncwave.dev/cheat_sheet/)
 - [Usage Guide](https://syncwave.dev/usage/syncwave/)
-- [API Reference](https://syncwave.dev/api/syncwave/)
-
-<!--
-Documentation for AI agents:
-
-- [llms.txt](https://syncwave.dev/llms.txt)
-- [llms-full.txt](https://syncwave.dev/llms-full.txt)
--->
+- [API Reference](https://syncwave.dev/api/)
+- For AI agents: [llms.txt](https://syncwave.dev/llms.txt) and [llms-full.txt](https://syncwave.dev/llms-full.txt)
 
 ## Installation
 
