@@ -18,7 +18,7 @@ Imports available from this module:
 - [DeadReferenceError](https://syncwave.dev/api/errors/#syncwave.DeadReferenceError)
 """
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
 
 
 from .errors import DeadReferenceError
