@@ -359,11 +359,6 @@ def sync_dataclass(
             new.__dict__.update(deepcopy(data, memo))
             return new
 
-        base_repr = dc.__dict__["__repr__"]
-
-        def _repr(self: SyncDataclass) -> str:
-            return f"<{base_repr(self)} ({self.__syncwave_state__.value})>"
-
         dc.__syncwave_is_reactive__ = True
         dc.__syncwave_state__ = SyncState.INERT
         dc.sync_live = Reactive.__dict__["sync_live"]
@@ -377,6 +372,11 @@ def sync_dataclass(
         dc.__copy__ = _copy
         dc.__deepcopy__ = _deepcopy
         if repr:
+            base_repr = dc.__dict__["__repr__"]
+
+            def _repr(self: SyncDataclass) -> str:
+                return f"<{base_repr(self)} ({self.__syncwave_state__.value})>"
+
             dc.__repr__ = _repr
         dc.__hash__ = None
 

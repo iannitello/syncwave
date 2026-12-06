@@ -27,7 +27,8 @@ numbers = syncwave.create_store(list[int], name="numbers")
 
 numbers.append(1)  # changes a copy, not the store
 syncwave["numbers"].append(2)  # also a copy
-print(syncwave["numbers"])  # still []
+print(syncwave["numbers"])  # still empty
+# > []
 ```
 
 Reads hand out copies, and in-place changes never reach the store. With plain types, the only way to change the store is to assign a whole new value, and you see the current data by reading fresh through the instance.
@@ -44,8 +45,10 @@ numbers = syncwave.create_store(SyncList[int], name="numbers")
 numbers.append(1)
 syncwave["numbers"].append(2)
 
-print(syncwave["numbers"])  # [1, 2]
-print(numbers)  # [1, 2]
+print(syncwave["numbers"])
+# > [1, 2]
+print(numbers)
+# > [1, 2]
 ```
 
 Both `append` calls reached the store and its JSON file, and `numbers` is a live object that follows every change, including edits made to the file while the program runs.
@@ -84,8 +87,10 @@ from syncwave import SyncList
 numbers = SyncList([1, 2, 3])
 numbers.append(4)
 
-print(numbers)  # [1, 2, 3, 4]
-print(numbers.sync_state)  # inert
+print(numbers)
+# > [1, 2, 3, 4]
+print(numbers.sync_state)
+# > inert
 ```
 
 An object created this way is inert. It isn't connected to any store, and it behaves exactly like a regular `list`. Nothing is validated either, so type arguments aren't enforced: `SyncList[int](["a"])` works.
@@ -100,7 +105,8 @@ from syncwave import SyncList, Syncwave
 syncwave = Syncwave()
 
 numbers = syncwave.create_store(SyncList[int], name="numbers")
-print(numbers.sync_state)  # live
+print(numbers.sync_state)
+# > live
 ```
 
 When you call `create_store`, an initial value (coming from the file or `default`) is loaded, and when that value enters the store it becomes a live `SyncList`. Mutating `numbers` updates the store and its JSON file, and changes to the file update `numbers`. Reading the store, like `syncwave["numbers"]`, gives you that same live object.
@@ -162,7 +168,8 @@ playlists = syncwave.create_store(SyncDict[str, SyncList[str]], name="playlists"
 playlists["synthwave"] = []  # a regular list, converted to a SyncList
 playlists["synthwave"].append("Nightcall — Kavinsky")  # reactive, synced
 
-print(playlists)  # {'synthwave': <['Nightcall — Kavinsky'] (live)>}
+print(playlists)
+# > {'synthwave': <['Nightcall — Kavinsky'] (live)>}
 ```
 
 ```json title="syncstores/playlists.json"
@@ -247,7 +254,8 @@ settings = syncwave.create_store(SyncDict[str, int], name="settings")
 settings["volume"] = 8
 settings["brightness"] = 5
 
-print(settings)  # {'volume': 8, 'brightness': 5}
+print(settings)
+# > {'volume': 8, 'brightness': 5}
 ```
 
 Run the program, then open the file:
@@ -336,10 +344,12 @@ syncwave = Syncwave()
 tags = syncwave.create_store(SyncList[str], name="tags")
 tags.append("python")
 tags.extend(["json", "reactive"])
-print(tags)  # ['python', 'json', 'reactive']
+print(tags)
+# > ['python', 'json', 'reactive']
 
 del tags[0]
-print(tags)  # ['json', 'reactive']
+print(tags)
+# > ['json', 'reactive']
 ```
 
 Every mutation lands in the file, so after the `del` it reads:
@@ -372,7 +382,8 @@ songs.extend([
 sweet_virginia = songs[0]  # reference to the song at position 0
 songs.insert(0, {"title": "Bones", "artist": "The Killers"})  # takes position 0
 
-print(sweet_virginia)  # wrong song! {'title': 'Bones', 'artist': 'The Killers'}
+print(sweet_virginia)  # wrong song!
+# > {'title': 'Bones', 'artist': 'The Killers'}
 ```
 
 As soon as another song took the first spot, Syncwave updated the reference based on the position, ignoring the content. There's nothing mechanically wrong with this example, except a poor choice of variable name.
@@ -395,7 +406,8 @@ top_songs.extend([
 most_popular_song = top_songs[0]
 top_songs.insert(0, {"title": "Bones", "artist": "The Killers"})  # new hit!
 
-print(most_popular_song)  # {'title': 'Bones', 'artist': 'The Killers'}
+print(most_popular_song)
+# > {'title': 'Bones', 'artist': 'The Killers'}
 ```
 
 ## SyncSet
@@ -412,7 +424,8 @@ ids.add(1)
 ids.add(2)
 ids.add(1)  # already present, no effect
 
-print(ids)  # {1, 2}
+print(ids)
+# > {1, 2}
 ```
 
 ```json title="syncstores/ids.json"

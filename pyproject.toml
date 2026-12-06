@@ -127,6 +127,9 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 exclude_also = [
-    "if TYPE_CHECKING:",
+    "if (?:not )?TYPE_CHECKING:",
     "\\.\\.\\.\\s*$",
+    "raise NotImplementedError",
+    "def unreachable",
+    "unreachable\\(",
 ]
