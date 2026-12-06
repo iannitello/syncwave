@@ -10,6 +10,14 @@ from typing import Any, Final
 from watchdog.events import (
     DirDeletedEvent,
     DirMovedEvent,
+    FileAttribEvent,
+    FileClosedEvent,
+    FileClosedNoWriteEvent,
+    FileCreatedEvent,
+    FileDeletedEvent,
+    FileModifiedEvent,
+    FileMovedEvent,
+    FileOpenedEvent,
     FileSystemEvent,
     FileSystemEventHandler,
 )
@@ -22,6 +30,21 @@ __all__ = []
 DirPath = Path
 FilePath = Path
 Callback = F[..., None]
+
+_EVENT_FILTER: Final[list[type[FileSystemEvent]]] = [
+    DirDeletedEvent,
+    DirMovedEvent,
+    FileClosedEvent,
+    FileCreatedEvent,
+    FileDeletedEvent,
+    FileModifiedEvent,
+    FileMovedEvent,
+]
+_IGNORED_FILE_EVENTS: Final = (
+    FileOpenedEvent,
+    FileClosedNoWriteEvent,
+    FileAttribEvent,
+)
 
 
 class _Watcher:
@@ -50,7 +73,11 @@ class _Watcher:
             if not self._observer.is_alive():
                 self._observer.start()
             if dir_path not in self._watched_dirs:
-                w = self._observer.schedule(self._event_handler, str(dir_path))
+                w = self._observer.schedule(
+                    self._event_handler,
+                    str(dir_path),
+                    event_filter=_EVENT_FILTER,
+                )
                 self._watched_dirs[dir_path] = (w, set())
             self._watched_dirs[dir_path][1].add(file_path)
         # set or reset the callback no matter what
@@ -93,7 +120,11 @@ class _Watcher:
             dir_path.mkdir(parents=True, exist_ok=True)
             watch, watched_files = self._watched_dirs[dir_path]
             self._observer.unschedule(watch)
-            w = self._observer.schedule(self._event_handler, str(dir_path))
+            w = self._observer.schedule(
+                self._event_handler,
+                str(dir_path),
+                event_filter=_EVENT_FILTER,
+            )
             self._watched_dirs[dir_path] = (w, watched_files)
 
 
@@ -137,6 +168,8 @@ class _EventHandler(FileSystemEventHandler):
                 if dir_path in watched_dirs:
                     self._on_dir_deleted(dir_path, watched_dirs[dir_path])
         else:
+            if isinstance(event, _IGNORED_FILE_EVENTS):
+                return
             for file_path in self._paths_from_event(event):
                 self._on_file_modified(file_path)
 

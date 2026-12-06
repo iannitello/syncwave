@@ -108,6 +108,25 @@ def test_watcher_guards(tmp_path: Path) -> None:
     watcher.unwatch(tmp_path / "never_watched.json")
 
 
+def test_watcher_ignores_read_only_events(sw: Syncwave) -> None:
+    from syncwave.watcher import watcher
+    from watchdog.events import (
+        FileAttribEvent,
+        FileClosedNoWriteEvent,
+        FileOpenedEvent,
+    )
+
+    sw.create_store(SyncList[int], name="nums", default=[1, 2])
+    path = sw.root_path / "nums.json"
+    io.flush(path)
+    clear_self_write(path)
+
+    handler = watcher._event_handler
+    for event_cls in (FileOpenedEvent, FileClosedNoWriteEvent, FileAttribEvent):
+        handler.dispatch(event_cls(str(path)))
+        assert path not in handler._debounce_timers
+
+
 def _safe_json_loads(path: Path) -> object:
     try:
         return json.loads(path.read_text(encoding=io.ENCODING))
