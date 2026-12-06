@@ -135,15 +135,15 @@ class _IO:
         with self._lock:
             if path in self._pending_writes:
                 pending = self._pending_writes[path]
-                return self._serialize(pending.value, pending.ta)
-        return path.read_text(encoding=self.ENCODING)
+                return self._serialize(pending.value, pending.ta) + "\n"
+            return path.read_text(encoding=self.ENCODING)
 
     def write_json(self, path: Path, text: str) -> None:
         # Internal test helper: cancels pending writes and writes atomically.
         with self._lock:
             if path in self._pending_writes:
                 self._pending_writes.pop(path).timer.cancel()
-            self._atomic_write(path, text)
+            self._atomic_write(path, text, from_test=True)
 
     def flush(self, path: Path) -> None:
         with self._lock:
@@ -172,7 +172,7 @@ class _IO:
 
             self._atomic_write(path, text)
 
-    def _atomic_write(self, path: Path, text: str) -> None:
+    def _atomic_write(self, path: Path, text: str, *, from_test: bool = False) -> None:
         fd, tmp_path = mkstemp(prefix=watcher.TMP_FILE_PREFIX, dir=path.parent)
         try:
             with os.fdopen(fd, "w", encoding=self.ENCODING) as tmp_file:
@@ -182,7 +182,8 @@ class _IO:
                 os.fsync(tmp_file.fileno())
 
             # Atomically replace the target file
-            watcher.mark_self_write(path)
+            if not from_test:
+                watcher.mark_self_write(path)
             os.replace(tmp_path, path)
 
         except Exception as e:

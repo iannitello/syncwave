@@ -63,6 +63,7 @@ syncwave = Syncwave()
 
 numbers = syncwave.create_store(list[int], name="numbers")
 print(numbers)
+# > []
 ```
 
 Three things to notice:
@@ -161,7 +162,8 @@ syncwave = Syncwave()
 
 syncwave.create_store(list[int], name="numbers")
 syncwave["numbers"] = [7, 8, 9]
-print(syncwave["numbers"])  # [7, 8, 9]
+print(syncwave["numbers"])
+# > [7, 8, 9]
 ```
 
 Run the program, then open the JSON file:
