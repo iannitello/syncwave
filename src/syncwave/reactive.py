@@ -94,8 +94,10 @@ class Reactive(Generic[Context_T]):
 
     syncwave = Syncwave()
     sync_dict = syncwave.create_store(SyncDict[str, int], name="sync_dict")
-    print(isinstance(sync_dict, Reactive))  # True
-    print(issubclass(SyncDict, Reactive))  # True
+    print(isinstance(sync_dict, Reactive))
+    # > True
+    print(issubclass(SyncDict, Reactive))
+    # > True
     ```
 
     ---
@@ -153,9 +155,11 @@ class Reactive(Generic[Context_T]):
         customers = syncwave["customers"]
         customers.append({"name": "Alice", "age": 30})
         alice = customers[0]
-        print(alice.sync_live)  # True
+        print(alice.sync_live)
+        # > True
         del customers[0]
-        print(alice.sync_live)  # False
+        print(alice.sync_live)
+        # > False
         ```
 
         ---

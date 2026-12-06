@@ -85,7 +85,7 @@ numbers = SyncList([1, 2, 3])
 numbers.append(4)
 
 print(numbers)  # [1, 2, 3, 4]
-print(numbers.sync_state)  # SyncState.INERT
+print(numbers.sync_state)  # inert
 ```
 
 An object created this way is inert. It isn't connected to any store, and it behaves exactly like a regular `list`. Nothing is validated either, so type arguments aren't enforced: `SyncList[int](["a"])` works.
@@ -121,7 +121,7 @@ syncwave["numbers"] = inert_list
 
 inert_list.append(4)  # doesn't reach the store
 print(syncwave["numbers"])  # [1, 2, 3]
-print(inert_list.sync_state)  # SyncState.INERT
+print(inert_list.sync_state)  # inert
 ```
 
 An inert object never becomes live. To get a live object, read it from the store.
@@ -134,7 +134,7 @@ A live object becomes dead when it's removed from the store. Deleting the whole 
 numbers = syncwave["numbers"]
 del syncwave["numbers"]
 
-print(numbers.sync_state)  # SyncState.DEAD
+print(numbers.sync_state)  # dead
 numbers.append(4)
 ```
 
@@ -301,6 +301,10 @@ The round-trip requirement is also what rules out some types. Take a union:
 syncwave.create_store(SyncDict[int | str, int], name="ambiguous")
 ```
 
+```console
+TypeError: Invalid dict key type `int | str`: unions are always rejected when used as dict keys because a JSON object key (which is always a string) cannot be deserialized unambiguously back to one specific member of the union.
+```
+
 `int` and `str` are both valid key types on their own, but together they make every key ambiguous: when Syncwave reads `"1"` from the file, should it become `store[1]` or `store["1"]`? There's no way to tell, so the type is rejected when the store is created.
 
 `typing.Any` is excluded as a key type for the same reason. This means that a bare `SyncDict` (without type parameters) is interpreted as `SyncDict[str, Any]`. The values can be anything, but the keys stay strings. For example:
@@ -311,6 +315,11 @@ any_dict = syncwave.create_store(SyncDict, name="any_dict")
 any_dict["str_key"] = "str_value"  # good
 any_dict["1"] = 123  # also good
 any_dict[1] = 2  # will raise an error: the store is implicitly `SyncDict[str, Any]`
+```
+
+```console
+ValidationError: 1 validation error for str
+  Input should be a valid string [type=string_type, input_value=1, input_type=int]
 ```
 
 To be clear, these restrictions only apply to the **key type**, not to the values of the `SyncDict`. For example, `SyncDict[int | str, int]` is not valid, but `SyncDict[int, str | int]` is perfectly fine.
