@@ -73,7 +73,8 @@ class SyncModel(BaseModel, Reactive[SyncModelCtx], _syncwave=True):
     settings = syncwave.create_store(Settings, name="settings")
     settings.volume = 7  # written to settings.json
     settings.recent_files.append("notes.txt")  # written too
-    print(settings.recent_files)  # ['notes.txt']
+    print(settings.recent_files)
+    # > ['notes.txt']
     ```
 
     ---

@@ -22,21 +22,18 @@ class DeadReferenceError(RuntimeError):
     syncwave = Syncwave()
 
 
-    @syncwave.store(name="customers")
-    class Customer(SyncModel):
-        name: str
-        age: int
+    class Settings(SyncModel):
+        volume: int = 7
 
 
-    customers = syncwave["customers"]
-    customers.append({"name": "Alice", "age": 30})
-    alice = customers[0]
-    del customers[0]
+    settings = syncwave.create_store(Settings, name="settings")
+    del syncwave["settings"]
 
     try:
-        alice.age = 31
+        settings.volume += 1
     except DeadReferenceError as e:
         print(e)
+        # > Operation attempted on a dead reference: <Settings(volume=7) (dead)>
     ```
 
     ---

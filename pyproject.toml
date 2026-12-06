@@ -48,6 +48,9 @@ build-backend = "uv_build"
 dev = [
     "fastapi[standard]>=0.165.0",
     "mkdocstrings-python>=2.0.11",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-examples>=0.0.18",
     "ruff>=0.17.6",
     "ty>=1.0.0",
     "zensical>=0.1.5",
@@ -111,3 +114,19 @@ banned-from = ["os"]
 [tool.ruff.lint.flake8-import-conventions.extend-aliases]
 "collections.abc.Callable" = "F"
 "pydantic.dataclasses.dataclass" = "py_dataclass"
+
+[tool.pytest]
+testpaths = ["tests"]
+strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["syncwave"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.\\s*$",
+]

@@ -198,7 +198,7 @@ An instance you create yourself is **inert**:
 
 ```python
 settings = Settings(volume=8)
-print(settings.sync_state)  # SyncState.INERT
+print(settings.sync_state)  # inert
 ```
 
 It behaves exactly like a regular Pydantic instance, so assignments aren't validated (unless you configured the model with `validate_assignment=True`), and it isn't connected to any store.
@@ -227,7 +227,7 @@ inert_settings = Settings(volume=2)
 syncwave["settings"] = inert_settings
 
 print(settings)  # volume=2 brightness=5 theme='system'
-print(inert_settings.sync_state)  # SyncState.INERT
+print(inert_settings.sync_state)  # inert
 ```
 
 Note that the instance you assigned was inert and it remained inert. Only its values were used to update the existing live instance in place.
@@ -238,7 +238,7 @@ A live instance becomes **dead** when it's removed from the store. From then on,
 from syncwave import DeadReferenceError
 
 del syncwave["settings"]
-print(settings.sync_state)  # SyncState.DEAD
+print(settings.sync_state)  # dead
 
 try:
     settings.volume = 8
@@ -273,7 +273,7 @@ settings.recent_files.append("notes.txt")
 {
   "volume": 8,
   "brightness": 5,
-  "theme": "light",
+  "theme": "system",
   "recent_files": ["notes.txt"]
 }
 ```

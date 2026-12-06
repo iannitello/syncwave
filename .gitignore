@@ -10,7 +10,10 @@ wheels/
 .venv/
 
 # Tools
+.cache/
 .ruff_cache/
+.pytest_cache/
+.coverage
 
 # Development
 .vscode/

@@ -72,8 +72,10 @@ class SyncCollection(Reactive, metaclass=ABCMeta, _syncwave=True):
     syncwave = Syncwave()
     sync_list = syncwave.create_store(SyncList[int], name="sync_list")
 
-    print(isinstance(sync_list, SyncCollection))  # True
-    print(issubclass(SyncList, SyncCollection))  # True
+    print(isinstance(sync_list, SyncCollection))
+    # > True
+    print(issubclass(SyncList, SyncCollection))
+    # > True
     ```
 
     ---
@@ -155,7 +157,9 @@ class SyncDict(MutableMapping[KT, VT], Reactive[SyncDictCtx[KT, VT]], _syncwave=
     sync_dict["b"] = 2
     sync_dict["c"] = 3
     print(sync_dict)
+    # > {'a': 1, 'b': 2, 'c': 3}
     print(list(sync_dict.items()))
+    # > [('a', 1), ('b', 2), ('c', 3)]
     ```
 
     ---
@@ -382,6 +386,7 @@ class SyncList(MutableSequence[VT], Reactive[SyncListCtx[VT]], _syncwave=True):
     sync_list.append(1)
     sync_list.extend([2, 3])
     print(sync_list)
+    # > [1, 2, 3]
     ```
 
     ---
@@ -642,6 +647,7 @@ class SyncSet(MutableSet[VT], Reactive[SyncSetCtx[VT]], _syncwave=True):
     sync_set.add(2)
     sync_set.discard(2)
     print(sync_set)
+    # > {1}
     ```
 
     ---
