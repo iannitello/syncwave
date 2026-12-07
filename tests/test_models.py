@@ -2,10 +2,18 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 import pytest
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic.dataclasses import dataclass as py_dataclass
 from syncwave import (
     DeadReferenceError,
@@ -95,6 +103,21 @@ def test_sync_model_validate_assignment_preserves_live_state(sw: Syncwave) -> No
         model_config = ConfigDict(validate_assignment=True)
         count: int = 0
         tags: SyncList[str] = SyncList()
+        extra_item: SyncList[int] | int = 0
+
+        @field_validator("tags")
+        @classmethod
+        def no_forbidden_tag(cls, v: SyncList[str]) -> SyncList[str]:
+            if "forbidden" in v:
+                raise ValueError("forbidden tag")
+            return v
+
+        @field_validator("extra_item")
+        @classmethod
+        def no_negative_list(cls, v: SyncList[int] | int) -> SyncList[int] | int:
+            if isinstance(v, SyncList) and any(x < 0 for x in v):
+                raise ValueError("negative item")
+            return v
 
     m = sw.create_store(StrictModel, name="strict")
     tags_ref = m.tags
@@ -103,6 +126,229 @@ def test_sync_model_validate_assignment_preserves_live_state(sw: Syncwave) -> No
     assert m.sync_live
     assert tags_ref.sync_live
     assert list(tags_ref) == ["x"]
+
+    # A rejected reactive field assignment must not mutate the existing live ref.
+    with pytest.raises(ValidationError, match="forbidden tag"):
+        m.tags = ["forbidden"]  # ty: ignore[invalid-assignment]
+    assert m.sync_live
+    assert tags_ref.sync_live
+    assert list(tags_ref) == ["x"]
+
+    # Union field: valid switch works, rejected switch does not kill the live branch.
+    m.extra_item = [1, 2]  # ty: ignore[invalid-assignment]
+    union_ref = m.extra_item
+    assert isinstance(union_ref, SyncList)
+    assert union_ref.sync_live
+    with pytest.raises(ValidationError, match="negative item"):
+        m.extra_item = [-1]  # ty: ignore[invalid-assignment]
+    assert union_ref.sync_live
+    assert list(union_ref) == [1, 2]
+
+    # Cross-field model_validator: multi-field store replacement succeeds via _update.
+    class Range(SyncModel):
+        model_config = ConfigDict(validate_assignment=True)
+        start: int = 0
+        end: int = 10
+
+        @model_validator(mode="after")
+        def check_order(self) -> Self:
+            if self.start > self.end:
+                raise ValueError("start must be <= end")
+            return self
+
+    r = sw.create_store(Range, name="range")
+    sw["range"] = Range(start=20, end=30)
+    assert (r.start, r.end) == (20, 30)
+    assert r.sync_live
+    with pytest.raises(ValidationError, match="start must be <= end"):
+        r.start = 50
+    assert r.start == 20
+
+    # @sync_dataclass with validate_assignment=True keeps live state across failures.
+    @sync_dataclass(config=ConfigDict(validate_assignment=True))
+    class StrictDC:
+        val: int = 0
+        tags: SyncList[str] = field(default_factory=SyncList)
+
+    dc: Any = sw.create_store(StrictDC, name="strict_dc")
+    dc_tags = dc.tags
+    dc.val = 5
+    dc.tags = ["ok"]
+    assert dc.sync_live
+    assert dc_tags.sync_live
+    assert list(dc_tags) == ["ok"]
+    with pytest.raises(ValidationError):
+        dc.val = "bad"
+    assert dc.sync_live
+    assert dc.val == 5
+
+
+def test_validate_assignment_transforming_field_validators(sw: Syncwave) -> None:
+    class Normalized(SyncModel):
+        model_config = ConfigDict(validate_assignment=True)
+        label: str = ""
+        tags: SyncList[str] = SyncList()
+        payload: SyncList[str] | int = 0
+        _cache: str = "init"
+
+        @field_validator("label")
+        @classmethod
+        def normalize_label(cls, v: str) -> str:
+            return v.strip().lower()
+
+        @field_validator("tags", mode="before")
+        @classmethod
+        def normalize_tags(cls, v: Any) -> Any:
+            if isinstance(v, (list, SyncList)):
+                return [s.strip().lower() if isinstance(s, str) else s for s in v]
+            return v
+
+        @field_validator("payload", mode="before")
+        @classmethod
+        def normalize_payload(cls, v: Any) -> Any:
+            if isinstance(v, (list, SyncList)):
+                return [s.strip().lower() if isinstance(s, str) else s for s in v]
+            return v
+
+    m = sw.create_store(Normalized, name="norm")
+    tags_ref = m.tags
+
+    # Non-reactive and fixed reactive fields keep post-validator transformations.
+    m.label = "  Hello  "
+    m.tags = ["  Python ", " JSON "]  # ty: ignore[invalid-assignment]
+    assert m.label == "hello"
+    assert m.tags is tags_ref
+    assert tags_ref.sync_live
+    assert list(tags_ref) == ["python", "json"]
+
+    # Union field: branch switch and same-branch update both keep transformations.
+    m.payload = ["  A ", " B "]
+    payload_ref = m.payload
+    assert isinstance(payload_ref, SyncList)
+    assert payload_ref.sync_live
+    assert list(payload_ref) == ["a", "b"]
+
+    m.payload = ["  C "]
+    assert m.payload is payload_ref
+    assert payload_ref.sync_live
+    assert list(payload_ref) == ["c"]
+
+    # Non-model private attribute assignment still works under validate_assignment.
+    m._cache = "updated"
+    assert m._cache == "updated"
+
+    assert json.loads(io.read_json(sw.root_path / "norm.json")) == {
+        "label": "hello",
+        "tags": ["python", "json"],
+        "payload": ["c"],
+    }
+
+    # Same for @sync_dataclass with validate_assignment=True.
+    @sync_dataclass(config=ConfigDict(validate_assignment=True))
+    class NormalizedDC:
+        tags: SyncList[str] = field(default_factory=SyncList)
+
+        @field_validator("tags", mode="before")
+        @classmethod
+        def normalize_tags(cls, v: Any) -> Any:
+            if isinstance(v, (list, SyncList)):
+                return [s.strip().lower() if isinstance(s, str) else s for s in v]
+            return v
+
+    dc: Any = sw.create_store(NormalizedDC, name="norm_dc")
+    dc_tags = dc.tags
+    dc.tags = ["  One ", " Two "]
+    assert dc.sync_live
+    assert dc_tags.sync_live
+    assert list(dc_tags) == ["one", "two"]
+    assert json.loads(io.read_json(sw.root_path / "norm_dc.json")) == {
+        "tags": ["one", "two"]
+    }
+
+
+def test_dead_model_and_dataclass_eq_and_repr(sw: Syncwave) -> None:
+    class M(SyncModel):
+        x: int = 1
+
+    @sync_dataclass
+    class D:
+        x: int = 1
+
+    @sync_dataclass
+    class EmptyD:
+        pass
+
+    @sync_dataclass(eq=False)
+    class NoEqD:
+        x: int = 1
+
+    m = sw.create_store(M, name="m")
+    d: Any = sw.create_store(D, name="d")
+    empty_d: Any = sw.create_store(EmptyD, name="empty_d")
+    no_eq_d: Any = sw.create_store(NoEqD, name="no_eq_d")
+
+    assert m == M(x=1)
+    assert M(x=1) == m
+    assert d == D(x=1)
+    assert D(x=1) == d
+    assert empty_d == EmptyD()
+    assert no_eq_d == no_eq_d
+
+    del sw["m"]
+    del sw["d"]
+    del sw["empty_d"]
+    del sw["no_eq_d"]
+
+    # Dead __repr__ works cleanly on both SyncModel and @sync_dataclass.
+    assert "(dead)" in repr(m)
+    assert "x=1" in repr(d)
+    assert "(dead)" in repr(d)
+
+    # Dead __eq__ raises DeadReferenceError in every direction.
+    for left, right in [
+        (m, M(x=1)),
+        (M(x=1), m),
+        (m, m),
+        (m, "other"),
+        (d, D(x=1)),
+        (D(x=1), d),
+        (d, d),
+        (d, "other"),
+        (empty_d, EmptyD()),
+        (no_eq_d, no_eq_d),
+    ]:
+        with pytest.raises(DeadReferenceError):
+            _ = left == right
+
+
+def test_extra_allow_rejected_on_reactive_models(sw: Syncwave) -> None:
+    with pytest.raises(TypeError, match="extra='allow'"):
+
+        class ExtraConfig(SyncModel):
+            model_config = ConfigDict(extra="allow")
+            x: int = 1
+
+    with pytest.raises(TypeError, match="extra='allow'"):
+
+        class ExtraKwarg(SyncModel, extra="allow"):
+            x: int = 1
+
+    with pytest.raises(TypeError, match="extra='allow'"):
+
+        @sync_dataclass(config=ConfigDict(extra="allow"))
+        class ExtraDC:
+            x: int = 1
+
+    # Non-reactive BaseModel with extra="allow" still works (copied on read/write).
+    class PlainExtra(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        x: int = 1
+
+    val = sw.create_store(PlainExtra, name="plain_extra", default={"x": 1, "y": [1, 2]})
+    assert val.model_extra == {"y": [1, 2]}
+    assert val.model_extra is not None
+    val.model_extra["y"].append(3)
+    assert sw["plain_extra"].model_extra == {"y": [1, 2]}
 
 
 def test_sync_model_private_and_non_field_attrs(sw: Syncwave) -> None:
