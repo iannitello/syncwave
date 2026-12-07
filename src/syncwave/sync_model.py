@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import contextlib
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from inspect import isclass
 from typing import (
     TYPE_CHECKING,
@@ -138,6 +138,12 @@ class SyncModel(BaseModel, Reactive[SyncModelCtx], _syncwave=True):
             shallow.__dict__.pop(name, None)
         return BaseModel.__deepcopy__(shallow, memo)
 
+    @reactive_op()
+    def __eq__(self, other: object) -> bool:
+        if is_reactive(other):
+            dead_guard(other)
+        return BaseModel.__eq__(self, other)
+
     __hash__ = None
 
 
@@ -179,12 +185,14 @@ if TYPE_CHECKING:
     class SyncDataclass(PydanticDataclass, ReactiveLike[SyncModelCtx], Protocol):
         __syncwave_dc_base_setattr__: ClassVar[FSet]
         __syncwave_dc_base_delattr__: ClassVar[FDel]
+        __syncwave_dc_base_eq__: ClassVar[FEq]
 
     ModelLike = BaseModel | PydanticDataclass
     SyncModelLike = SyncModel | SyncDataclass
 
     FSet = F[[SyncModelLike, str, Any], None]
     FDel = F[[SyncModelLike, str], None]
+    FEq = F[[SyncModelLike, Any], bool]
 
 
 def is_model_like(cls: type[Any]) -> TypeIs[type[ModelLike]]:
@@ -332,6 +340,7 @@ def sync_dataclass(
 
         dc.__syncwave_dc_base_setattr__ = (b_setattr := get_dc_base_fn("__setattr__"))
         dc.__syncwave_dc_base_delattr__ = (b_delattr := get_dc_base_fn("__delattr__"))
+        dc.__syncwave_dc_base_eq__ = (b_eq := get_dc_base_fn("__eq__"))
 
         def update_(self: SyncDataclass, new: SyncDataclass) -> None:
             _update(self, new, b_setattr)
@@ -343,6 +352,12 @@ def sync_dataclass(
         @mut_reactive_op(inert_fn=b_delattr)
         def delattr_(self: SyncDataclass, name: str) -> None:
             _delattr(self, name, b_delattr)
+
+        @reactive_op()
+        def eq_(self: SyncDataclass, other: Any) -> bool:
+            if is_reactive(other):
+                dead_guard(other)
+            return b_eq(self, other)
 
         @reactive_op()
         def _copy(self: SyncDataclass) -> SyncDataclass:
@@ -369,12 +384,21 @@ def sync_dataclass(
         dc.__getattribute__ = _getattribute
         dc.__setattr__ = setattr_
         dc.__delattr__ = delattr_
+        dc.__eq__ = eq_
         dc.__copy__ = _copy
         dc.__deepcopy__ = _deepcopy
         if repr:
             base_repr = dc.__dict__["__repr__"]
 
             def _repr(self: SyncDataclass) -> str:
+                if self.__syncwave_state__ is SyncState.DEAD:
+                    __dict__ = object.__getattribute__(self, "__dict__")
+                    args = ", ".join(
+                        f"{f.name}={__dict__[f.name]!r}"
+                        for f in fields(self)
+                        if f.repr and f.name in __dict__
+                    )
+                    return f"<{type(self).__qualname__}({args}) (dead)>"
                 return f"<{base_repr(self)} ({self.__syncwave_state__.value})>"
 
             dc.__repr__ = _repr
