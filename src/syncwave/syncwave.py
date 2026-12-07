@@ -133,9 +133,9 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         value, store_info = self.__stores[key]
         watcher.unwatch(store_info.path)
         with store_info.sref.lock:
+            del self.__stores[key]
             if is_reactive(value):
                 value.__syncwave_kill__()
-        del self.__stores[key]
         io.remove_file(store_info.path)
 
     @simple_live_guard
@@ -314,9 +314,11 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
             return
         self.__syncwave_state__ = SyncState.DEAD
         try:
-            for value, store_info in self.__stores.values():
+            for name in list(self.__stores):
+                value, store_info = self.__stores[name]
                 watcher.unwatch(store_info.path)
                 with store_info.sref.lock:
+                    del self.__stores[name]
                     io.flush(store_info.path)
                     if is_reactive(value):
                         value.__syncwave_kill__()
@@ -379,13 +381,15 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
             new_value = io.load(store_info.path, store_info.type_adapter)
         except (FileNotFoundError, ValueError):
             with store_info.sref.lock:
+                if store_info.name not in self.__stores:
+                    return  # store was deleted, ignore this event
                 old_value = self.__stores[store_info.name][0]
                 io.dump(store_info.path, old_value, store_info.type_adapter)
                 return
 
-        if store_info.name not in self.__stores:
-            return  # store was deleted, ignore this event
         with store_info.sref.lock:
+            if store_info.name not in self.__stores:
+                return  # store was deleted, ignore this event
             self.__set_store(store_info.name, new_value, from_json=True)
 
     def __set_store(self, key: str, value: Any, *, from_json: bool = False) -> None:
