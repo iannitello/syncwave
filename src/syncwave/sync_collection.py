@@ -237,10 +237,10 @@ class SyncDict(MutableMapping[KT, VT], Reactive[SyncDictCtx[KT, VT]], _syncwave=
             unreachable()
 
     def __syncwave_kill__(self) -> None:
+        self.__syncwave_state__ = SyncState.DEAD
         for value in self.__data.values():
             if is_reactive(value):
                 value.__syncwave_kill__()
-        self.__syncwave_state__ = SyncState.DEAD
 
     def __syncwave_update__(self, new: Self) -> None:
         inner_ctx = self.__syncwave_ctx__.inner_ctx
@@ -457,10 +457,10 @@ class SyncList(MutableSequence[VT], Reactive[SyncListCtx[VT]], _syncwave=True):
             unreachable()
 
     def __syncwave_kill__(self) -> None:
+        self.__syncwave_state__ = SyncState.DEAD
         for item in self.__data:
             if is_reactive(item):
                 item.__syncwave_kill__()
-        self.__syncwave_state__ = SyncState.DEAD
 
     def __syncwave_update__(self, new: Self) -> None:
         inner_ctx = self.__syncwave_ctx__.inner_ctx

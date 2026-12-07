@@ -442,11 +442,11 @@ def _init(self: SyncModelLike, sref: StoreRef, ctx: SyncModelCtx) -> None:
 
 
 def _kill(self: SyncModelLike) -> None:
+    object.__setattr__(self, "__syncwave_state__", SyncState.DEAD)
     for name in self.__syncwave_ctx__.fields_ctx:
         value = self.__dict__.get(name)
         if is_reactive(value):
             value.__syncwave_kill__()
-    object.__setattr__(self, "__syncwave_state__", SyncState.DEAD)
 
 
 def _update(self: SyncModelLike, new: SyncModelLike, b_setattr: FSet) -> None:
@@ -483,11 +483,12 @@ def _getattribute(self: SyncModelLike, name: str) -> Any:
     if ctx is not None:
         field_ta = ctx.fields_type_adapter.get(name)
         if field_ta is not None:
-            if __dict__["__syncwave_state__"] is SyncState.DEAD:
-                raise DeadReferenceError(reference=self)
-            value = __dict__.get(name, _MISSING)
-            if value is not _MISSING:
-                return detach(value, field_ta)
+            with __dict__["__syncwave_sref__"].lock:
+                if __dict__["__syncwave_state__"] is SyncState.DEAD:
+                    raise DeadReferenceError(reference=self)
+                value = __dict__.get(name, _MISSING)
+                if value is not _MISSING:
+                    return detach(value, field_ta)
     return object.__getattribute__(self, name)
 
 
