@@ -48,6 +48,7 @@ class SyncModelCtx(Context):
     tp: type[SyncModelLike]
     fields_ctx: dict[str, Context | UnionCtx]
     fields_type_adapter: dict[str, TypeAdapter[Any]]
+    validate_assignment: bool = False
 
 
 class SyncModel(BaseModel, Reactive[SyncModelCtx], _syncwave=True):
@@ -105,7 +106,7 @@ class SyncModel(BaseModel, Reactive[SyncModelCtx], _syncwave=True):
         _kill(self)
 
     def __syncwave_update__(self, new: Self) -> None:
-        _update(self, new, BaseModel.__setattr__)
+        _update(self, new)
 
     if not TYPE_CHECKING:
 
@@ -343,7 +344,7 @@ def sync_dataclass(
         dc.__syncwave_dc_base_eq__ = (b_eq := get_dc_base_fn("__eq__"))
 
         def update_(self: SyncDataclass, new: SyncDataclass) -> None:
-            _update(self, new, b_setattr)
+            _update(self, new)
 
         @mut_reactive_op(inert_fn=b_setattr)
         def setattr_(self: SyncDataclass, name: str, value: Any) -> None:
@@ -473,7 +474,7 @@ def _kill(self: SyncModelLike) -> None:
             value.__syncwave_kill__()
 
 
-def _update(self: SyncModelLike, new: SyncModelLike, b_setattr: FSet) -> None:
+def _update(self: SyncModelLike, new: SyncModelLike) -> None:
     ctx = self.__syncwave_ctx__
 
     for name in ctx.fields_type_adapter:
@@ -487,18 +488,21 @@ def _update(self: SyncModelLike, new: SyncModelLike, b_setattr: FSet) -> None:
 
         # case 1: non-reactive content type
         if field_ctx is None:
-            _base_write(self, name, new_value, b_setattr)
+            self.__dict__[name] = new_value
         # case 2: fixed reactive content type
         elif isinstance(field_ctx, Context):
             old_value = self.__dict__[name]  # can't be None
             old_value.__syncwave_update__(new_value)
-            _base_write(self, name, old_value, b_setattr)
         # case 3: union content type
         elif isinstance(field_ctx, UnionCtx):
             old_value = self.__dict__.get(name)
-            _setattr_union(self, name, old_value, new_value, field_ctx, b_setattr)
+            _setattr_union(self, name, old_value, new_value, field_ctx)
         else:
             unreachable()
+
+    if isinstance(self, BaseModel) and isinstance(new, BaseModel):
+        self.__pydantic_fields_set__.clear()
+        self.__pydantic_fields_set__.update(new.__pydantic_fields_set__)
 
 
 def _getattribute(self: SyncModelLike, name: str) -> Any:
@@ -508,9 +512,10 @@ def _getattribute(self: SyncModelLike, name: str) -> Any:
         field_ta = ctx.fields_type_adapter.get(name)
         if field_ta is not None:
             with __dict__["__syncwave_sref__"].lock:
-                if __dict__["__syncwave_state__"] is SyncState.DEAD:
+                d = object.__getattribute__(self, "__dict__")
+                if d["__syncwave_state__"] is SyncState.DEAD:
                     raise DeadReferenceError(reference=self)
-                value = __dict__.get(name, _MISSING)
+                value = d.get(name, _MISSING)
                 if value is not _MISSING:
                     return detach(value, field_ta)
     return object.__getattribute__(self, name)
@@ -523,7 +528,10 @@ def _setattr(self: SyncModelLike, name: str, new_value: Any, b_setattr: FSet) ->
     # case for a non-model field
     if field_ta is None:
         # will still trigger `on_change` even though the field is not tracked
-        _base_write(self, name, new_value, b_setattr)
+        if ctx.validate_assignment:
+            _validated_setattr(self, name, new_value, b_setattr)
+        else:
+            b_setattr(self, name, new_value)
         return
 
     field_ctx = ctx.fields_ctx.get(name)
@@ -531,16 +539,29 @@ def _setattr(self: SyncModelLike, name: str, new_value: Any, b_setattr: FSet) ->
 
     # case 1: non-reactive content type
     if field_ctx is None:
-        _base_write(self, name, new_value, b_setattr)
+        if ctx.validate_assignment:
+            _validated_setattr(self, name, new_value, b_setattr)
+        else:
+            b_setattr(self, name, new_value)
     # case 2: fixed reactive content type
     elif isinstance(field_ctx, Context):
         old_value = self.__dict__[name]  # can't be None
-        old_value.__syncwave_update__(new_value)
-        _base_write(self, name, old_value, b_setattr)
+        if ctx.validate_assignment:
+            validated = _validated_setattr(self, name, new_value, b_setattr)
+            old_value.__syncwave_update__(validated)
+            self.__dict__[name] = old_value
+        else:
+            old_value.__syncwave_update__(new_value)
+            b_setattr(self, name, old_value)
     # case 3: union content type
     elif isinstance(field_ctx, UnionCtx):
         old_value = self.__dict__.get(name)
-        _setattr_union(self, name, old_value, new_value, field_ctx, b_setattr)
+        if ctx.validate_assignment:
+            validated = _validated_setattr(self, name, new_value, b_setattr)
+            _setattr_union(self, name, old_value, validated, field_ctx)
+        else:
+            _setattr_union(self, name, old_value, new_value, field_ctx)
+            b_setattr(self, name, self.__dict__[name])
     else:
         unreachable()
 
@@ -558,32 +579,52 @@ def _setattr_union(
     old: Any,
     new: Any,
     u_ctx: UnionCtx,
-    b_setattr: FSet,
 ) -> None:
     old_is_reactive = is_reactive(old)
     new_is_reactive = is_reactive(new)
 
     if old_is_reactive and new_is_reactive and union_key(old) == union_key(new):
         old.__syncwave_update__(new)
-        _base_write(self, f_name, old, b_setattr)
+        self.__dict__[f_name] = old
     else:
         if old_is_reactive:
             old.__syncwave_kill__()
         if new_is_reactive:
             new.__syncwave_init__(self.__syncwave_sref__, u_ctx[union_key(new)])
-        _base_write(self, f_name, new, b_setattr)
+        self.__dict__[f_name] = new
 
 
-def _base_write(self: SyncModelLike, name: str, value: Any, b_setattr: FSet) -> None:
-    # TODO review this
+def _validated_setattr(
+    self: SyncModelLike,
+    name: str,
+    new_value: Any,
+    b_setattr: FSet,
+) -> Any:
+    # With `validate_assignment=True`, `b_setattr` runs Pydantic's validator again:
+    # - For a reactive field, Pydantic produces a fresh inert copy.
+    # - On a dataclass, `pydantic_core` also replaces `self.__dict__` with fields only,
+    #   dropping `__syncwave_state__`, `__syncwave_sref__`, and `__syncwave_ctx__`.
+    # - If a model after-validator raises, Pydantic may leave `self.__dict__[name]`
+    #   mutated, so roll it back to keep the live model consistent with its store.
     live = {k: self.__dict__[k] for k in _LIVE_ATTRS}
-    b_setattr(self, name, value)
-    # With `validate_assignment=True`, `b_setattr` validates `value` again, and a
-    # reactive value comes back as an inert copy. On a dataclass, it also rebuilds the
-    # instance `__dict__` with the fields only, dropping the `__syncwave_*` entries.
+    old_value = self.__dict__.get(name, _MISSING)
+    is_base_model = isinstance(self, BaseModel)
+    fields_set = self.__pydantic_fields_set__.copy() if is_base_model else None
+
+    try:
+        b_setattr(self, name, new_value)
+    except BaseException:
+        self.__dict__.update(live)
+        if old_value is _MISSING:
+            self.__dict__.pop(name, None)
+        else:
+            self.__dict__[name] = old_value
+        if fields_set is not None and is_base_model:
+            self.__pydantic_fields_set__.clear()
+            self.__pydantic_fields_set__.update(fields_set)
+        raise
     self.__dict__.update(live)
-    if is_reactive(value) and name in type(self).__pydantic_fields__:
-        self.__dict__[name] = value
+    return self.__dict__.get(name)
 
 
 def _detach_fields(self: SyncModelLike, target: SyncModelLike) -> None:

@@ -239,15 +239,23 @@ def _parse_fields(cls: type[ModelLike], key: type) -> SyncModelCtx | None:
 
     config = getattr(cls, "model_config", {}) or getattr(cls, "__pydantic_config__", {})
     dc_params = getattr(cls, "__dataclass_params__", None)
-    frozen = config.get("frozen", False) or getattr(dc_params, "frozen", False)
-    if is_reactive and frozen:
-        raise TypeError(f"Frozen model `{cls.__qualname__}` cannot be reactive.")
+    if is_reactive:
+        name = cls.__qualname__
+        if config.get("frozen", False) or getattr(dc_params, "frozen", False):
+            raise TypeError(f"Frozen model `{name}` cannot be reactive.")
+        if config.get("extra") == "allow":
+            raise TypeError(f"Reactive model `{name}` cannot use `extra='allow'`.")
 
     # Entering `ctx` empty and filled below. Recursive references get this same object.
     fields_ctx: dict[str, Context | UnionCtx] = {}
     fields_type_adapter: dict[str, TypeAdapter[Any]] = {}
 
-    ctx = SyncModelCtx(cls, fields_ctx, fields_type_adapter) if is_reactive else None
+    validate_assignment = config.get("validate_assignment", False)
+    ctx = (
+        SyncModelCtx(cls, fields_ctx, fields_type_adapter, validate_assignment)
+        if is_reactive
+        else None
+    )
     _KNOWN_MODELS[key] = ctx
 
     for field_name, field_info in cls.__pydantic_fields__.items():
