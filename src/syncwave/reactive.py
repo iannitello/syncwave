@@ -229,17 +229,16 @@ def reactive_op(inert_fn: F | None = None, unwrap: F = _id) -> F[[F[X, Y]], F[X,
     return decorator
 
 
-def mut_reactive_op(inert_fn: F, unwrap: F = _id) -> F[[F[X, Y]], F[X, None]]:
-    def decorator(fn: F[X, Y]) -> F[X, None]:
+def mut_reactive_op(inert_fn: F, unwrap: F = _id) -> F[[F[X, Y]], F[X, Y]]:
+    def decorator(fn: F[X, Y]) -> F[X, Y]:
         @wraps(fn)
-        def wrapper(*args: X.args, **kwargs: X.kwargs) -> None:
+        def wrapper(*args: X.args, **kwargs: X.kwargs) -> Y:
             self = cast(ReactiveLike, args[0])
             try:
                 sref = self.__syncwave_sref__
             except AttributeError as e:
                 if self.__syncwave_state__ is SyncState.INERT:
-                    inert_fn(unwrap(self), *args[1:], **kwargs)
-                    return
+                    return inert_fn(unwrap(self), *args[1:], **kwargs)
                 err = "A %s reactive object has no store reference."
                 unreachable(err % (self.__syncwave_state__.value), from_=e)
 
@@ -248,11 +247,9 @@ def mut_reactive_op(inert_fn: F, unwrap: F = _id) -> F[[F[X, Y]], F[X, None]]:
                     raise DeadReferenceError(reference=self)
                 if self.__syncwave_state__ is SyncState.LIVE:
                     result = fn(*args, **kwargs)
-                    if result is not None:
-                        fn_name = getattr(fn, "__qualname__", repr(fn))
-                        unreachable(f"Mutating operation `{fn_name}` returned a value.")
-                    sref.on_change()
-                    return
+                    if result is not NotImplemented:
+                        sref.on_change()
+                    return result
                 unreachable("An inert reactive object has a store reference.")
 
         return wrapper
