@@ -4,6 +4,7 @@ import copy
 import json
 import subprocess
 import sys
+from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +151,109 @@ def test_dict_interface_and_deletion(sw: Syncwave) -> None:
     assert not (sw.root_path / "count.json").exists()
 
 
+def test_syncwave_full_mapping_interface_and_no_leaked_mixins(sw: Syncwave) -> None:
+    assert isinstance(sw, MutableMapping)
+    for base in (Mapping, MutableMapping):
+        for name, attr in base.__dict__.items():
+            if name.startswith("_") and name not in (
+                "__contains__",
+                "__iter__",
+                "__reversed__",
+                "__eq__",
+            ):
+                continue
+            if callable(attr):
+                assert name in Syncwave.__dict__, (
+                    f"Syncwave leaked mixin {base.__name__}.{name}"
+                )
+
+    class CustomMapping:
+        def keys(self) -> list[str]:
+            return ["nums"]
+
+        def __getitem__(self, k: str) -> Any:
+            return {"nums": [10, 20]}[k]
+
+    tags = sw.create_store(SyncList[str], name="tags", default=["a"])
+    sw.create_store(list[int], name="nums", default=[1, 2])
+    sw.create_store(int, name="count", default=0)
+
+    # Views, iteration, reversed, get, setdefault (all detach non-reactive stores).
+    assert list(sw) == ["tags", "nums", "count"]
+    assert list(reversed(sw)) == ["count", "nums", "tags"]
+    assert list(sw.keys()) == ["tags", "nums", "count"]
+    assert type(sw.keys()).__name__ == "dict_keys"
+    assert type(sw.items()).__name__ == "dict_items"
+    assert type(sw.values()).__name__ == "dict_values"
+
+    items_map = dict(sw.items())
+    assert items_map["tags"] is tags
+    items_map["nums"].append(99)
+    list(sw.values())[1].append(99)
+    sw.get("nums", []).append(99)
+    sw.setdefault("nums", [0]).append(99)
+    assert sw["nums"] == [1, 2]
+    assert sw.get("missing") is None
+    assert sw.get("missing", 42) == 42
+    assert sw.setdefault("tags", []) is tags
+    with pytest.raises(KeyError, match="create_store"):
+        sw.setdefault("missing", 123)
+
+    # update: mapping, custom .keys(), iterable of pairs, kwargs + all-or-nothing.
+    sw.update({"count": 5})
+    assert sw["count"] == 5
+    sw.update(CustomMapping())
+    assert sw["nums"] == [10, 20]
+    sw.update([("tags", ["x", "y"])], count=7)
+    assert tags == ["x", "y"] and tags.sync_live
+    assert sw["count"] == 7
+
+    with pytest.raises(KeyError, match="create_store"):
+        sw.update({"count": 999, "missing": 1})
+    assert sw["count"] == 7
+
+    with pytest.raises(ValidationError):
+        sw.update({"count": 999, "nums": ["not_an_int"]})
+    assert sw["count"] == 7
+    assert sw["nums"] == [10, 20]
+
+    # pop: missing default untouched (even if live), existing deletes file & kills.
+    assert sw.pop("missing", tags) is tags
+    assert tags.sync_live
+    with pytest.raises(KeyError, match="does not exist"):
+        sw.pop("missing")
+
+    popped_nums = sw.pop("nums")
+    assert popped_nums == [10, 20]
+    assert "nums" not in sw
+    assert not (sw.root_path / "nums.json").exists()
+
+    # popitem: LIFO order; reactive values returned DEAD.
+    k_last, v_last = sw.popitem()
+    assert (k_last, v_last) == ("count", 7)
+    assert not (sw.root_path / "count.json").exists()
+
+    k_tags, v_tags = sw.popitem()
+    assert k_tags == "tags"
+    assert v_tags is tags
+    assert v_tags.sync_state is SyncState.DEAD
+    assert not (sw.root_path / "tags.json").exists()
+
+    with pytest.raises(KeyError, match="no stores"):
+        sw.popitem()
+
+    # clear deletes all stores and files while keeping Syncwave live.
+    t1 = sw.create_store(SyncList[int], name="t1", default=[1])
+    sw.create_store(int, name="t2", default=2)
+    sw.clear()
+    assert len(sw) == 0
+    assert t1.sync_state is SyncState.DEAD
+    assert not (sw.root_path / "t1.json").exists()
+    assert not (sw.root_path / "t2.json").exists()
+    assert sw.sync_live
+    assert sw.create_store(int, name="t3", default=3) == 3
+
+
 def test_close_flushes_preserves_files_and_persists_across_restarts(
     tmp_path: Path,
 ) -> None:
@@ -173,20 +277,28 @@ def test_close_flushes_preserves_files_and_persists_across_restarts(
     sw1.close()
 
     # All operations on a closed Syncwave raise DeadReferenceError.
-    with pytest.raises(DeadReferenceError):
-        _ = sw1["nums"]
-    with pytest.raises(DeadReferenceError):
-        sw1["nums"] = []
-    with pytest.raises(DeadReferenceError):
-        del sw1["nums"]
-    with pytest.raises(DeadReferenceError):
-        len(sw1)
-    with pytest.raises(DeadReferenceError):
-        list(sw1)
-    with pytest.raises(DeadReferenceError):
-        sw1.create_store(int, name="x", default=0)
-    with pytest.raises(DeadReferenceError):
-        _ = sw1 == sw1
+    for op in (
+        lambda: "nums" in sw1,
+        lambda: sw1["nums"],
+        lambda: sw1.__setitem__("nums", []),
+        lambda: sw1.__delitem__("nums"),
+        lambda: len(sw1),
+        lambda: list(sw1),
+        lambda: list(reversed(sw1)),
+        lambda: sw1.keys(),
+        lambda: sw1.items(),
+        lambda: sw1.values(),
+        lambda: sw1.get("nums"),
+        lambda: sw1.pop("nums"),
+        lambda: sw1.popitem(),
+        lambda: sw1.clear(),
+        lambda: sw1.update({}),
+        lambda: sw1.setdefault("nums"),
+        lambda: sw1.create_store(int, name="x", default=0),
+        lambda: sw1 == sw1,
+    ):
+        with pytest.raises(DeadReferenceError):
+            op()
     with pytest.raises(DeadReferenceError), sw1:
         pass
 

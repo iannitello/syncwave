@@ -1,13 +1,24 @@
 from __future__ import annotations
 
-from collections.abc import Callable as F, Iterator, MutableMapping
+from collections.abc import Callable as F, Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, is_dataclass
 from functools import partial
 from inspect import isclass
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Literal, Never, NoReturn, Self, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Final,
+    Literal,
+    Never,
+    NoReturn,
+    Self,
+    TypeVar,
+    cast,
+    overload,
+)
 from typing_extensions import TypeForm
 
 from pydantic import BaseModel, PydanticSchemaGenerationError, TypeAdapter
@@ -35,13 +46,18 @@ __all__ = ["Syncwave"]
 
 
 if TYPE_CHECKING:
-    from _typeshed import DataclassInstance as Dataclass
+    from _collections_abc import dict_items, dict_keys, dict_values
+
+    from _typeshed import DataclassInstance as Dataclass, SupportsKeysAndGetItem
 
     from .sync_model import SyncModelLike
 
     # A stdlib `Dataclass` isn't actually accepted at runtime, but type checkers think
     # `sync_dataclass` returns a normal `Dataclass` because of `dataclass_transform`.
     SyncModelLike_T = TypeVar("SyncModelLike_T", bound=SyncModelLike | Dataclass)
+
+
+_MISSING: Final = object()
 
 
 @dataclass(frozen=True)
@@ -56,7 +72,6 @@ class StoreInfo:
 T = TypeVar("T")
 
 
-# Has to be thread-safe, this is a temporary solution just to start the implementation.
 class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
     """The main entry point to Syncwave.
 
@@ -103,49 +118,189 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         return self.__root_path
 
     @simple_live_guard
-    def __getitem__(self, key: str) -> Any:
+    def __contains__(self, key: object, /) -> bool:
+        return key in self.__stores
+
+    @simple_live_guard
+    def __getitem__(self, key: str, /) -> Any:
         if key not in self.__stores:
             raise KeyError(f"Store '{key}' does not exist.")
 
-        value, store_info = self.__stores[key]
+        store_info = self.__stores[key][1]
         with store_info.sref.lock:
+            value = self.__stores[key][0]
             if value is void:
                 unreachable()
             return detach(value, store_info.type_adapter)
 
     @simple_live_guard
-    def __setitem__(self, key: str, value: Any) -> None:
+    def __setitem__(self, key: str, value: Any, /) -> None:
         if key not in self.__stores:
             raise KeyError(
                 f"Store '{key}' does not exist. "
                 "Use `syncwave.create_store(...)`, or `@syncwave.store(...)` first."
             )
 
-        _, store_info = self.__stores[key]
+        store_info = self.__stores[key][1]
         with store_info.sref.lock:
             self.__set_store(key, value)
 
     @simple_live_guard
-    def __delitem__(self, key: str) -> None:
+    def __delitem__(self, key: str, /) -> None:
         if key not in self.__stores:
             raise KeyError(f"Store '{key}' does not exist.")
 
-        value, store_info = self.__stores[key]
-        watcher.unwatch(store_info.path)
-        with store_info.sref.lock:
-            del self.__stores[key]
-            if is_reactive(value):
-                value.__syncwave_kill__()
-        io.remove_file(store_info.path)
+        self.__delete_store(key)
 
     @simple_live_guard
     def __iter__(self) -> Iterator[str]:
         # first convert to a list so the iterator is over a frozen object
-        return iter(list(self.__stores.keys()))
+        return iter(list(self.__stores))
+
+    @simple_live_guard
+    def __reversed__(self) -> Iterator[str]:
+        return iter(list(reversed(self.__stores)))
 
     @simple_live_guard
     def __len__(self) -> int:
         return len(self.__stores)
+
+    @simple_live_guard
+    def keys(self) -> dict_keys[str, Any]:
+        """Return a snapshot view of the store names."""
+        return dict.fromkeys(self.__stores).keys()
+
+    @simple_live_guard
+    def items(self) -> dict_items[str, Any]:
+        """Return a snapshot view of `(name, value)` pairs for all stores.
+
+        Non-reactive store values are detached.
+        """
+        return self.__snapshot().items()
+
+    @simple_live_guard
+    def values(self) -> dict_values[str, Any]:
+        """Return a snapshot view of all store values.
+
+        Non-reactive store values are detached.
+        """
+        return self.__snapshot().values()
+
+    @overload
+    def get(self, key: str, /) -> Any | None: ...
+    @overload
+    def get(self, key: str, default: T, /) -> Any | T: ...
+
+    @simple_live_guard
+    def get(self, key: str, default: Any = None, /) -> Any:  # ty: ignore[incompatible-method-override]
+        """Return the value of store `key` if it exists, else `default`."""
+        if key not in self.__stores:
+            return default
+        store_info = self.__stores[key][1]
+        with store_info.sref.lock:
+            value = self.__stores[key][0]
+            return detach(value, store_info.type_adapter)
+
+    @overload
+    def pop(self, key: str, /) -> Any: ...
+    @overload
+    def pop(self, key: str, default: T, /) -> Any | T: ...
+
+    @simple_live_guard
+    def pop(self, key: str, default: Any = _MISSING, /) -> Any:
+        """Delete store `key` and its JSON file, and return its value.
+
+        If `key` does not exist, returns `default` if given, otherwise raises
+        `KeyError`. A popped reactive store value is killed (`SyncState.DEAD`) before
+        it is returned.
+        """
+        if key not in self.__stores:
+            if default is _MISSING:
+                raise KeyError(f"Store '{key}' does not exist.")
+            return default
+        return self.__delete_store(key)
+
+    @simple_live_guard
+    def popitem(self) -> tuple[str, Any]:
+        """Delete the last created store and its JSON file, and return `(name, value)`.
+
+        A popped reactive store value is killed (`SyncState.DEAD`) before it is
+        returned. Raises `KeyError` if there are no stores.
+        """
+        if not self.__stores:
+            raise KeyError("popitem(): Syncwave has no stores")
+        key = next(reversed(self.__stores))
+        return key, self.__delete_store(key)
+
+    @simple_live_guard
+    def clear(self) -> None:
+        """Delete all stores and their JSON files.
+
+        Kills all live reactive references to the removed stores while keeping this
+        `Syncwave` instance live. Use `close()` to stop syncing without deleting files.
+        """
+        for key in list(self.__stores):
+            self.__delete_store(key)
+
+    @overload
+    def update(self, m: SupportsKeysAndGetItem[str, Any], /) -> None: ...
+    @overload
+    def update(self, m: SupportsKeysAndGetItem[str, Any], /, **kwargs: Any) -> None: ...
+    @overload
+    def update(self, m: Iterable[tuple[str, Any]], /) -> None: ...
+    @overload
+    def update(self, m: Iterable[tuple[str, Any]], /, **kwargs: Any) -> None: ...
+    @overload
+    def update(self, /, **kwargs: Any) -> None: ...
+
+    @simple_live_guard
+    def update(self, m: Any = (), /, **kwargs: Any) -> None:
+        """Update existing stores from `m` and `kwargs`.
+
+        All store names and values are validated before any store is mutated. Raises
+        `KeyError` if any key does not match an existing store.
+        """
+        if isinstance(m, Mapping):
+            pairs = [(k, m[k]) for k in m]
+        elif hasattr(m, "keys"):
+            pairs = [(k, m[k]) for k in m.keys()]  # ruff: ignore[in-dict-keys]
+        else:
+            pairs = list(m)
+        if kwargs:
+            pairs.extend(kwargs.items())
+
+        for key, _ in pairs:
+            if key not in self.__stores:
+                raise KeyError(
+                    f"Store '{key}' does not exist. "
+                    "Use `syncwave.create_store(...)`, or `@syncwave.store(...)` first."
+                )
+
+        ingested = [
+            (key, ingest(value, self.__stores[key][1].type_adapter))
+            for key, value in pairs
+        ]
+        for key, value in ingested:
+            store_info = self.__stores[key][1]
+            with store_info.sref.lock:
+                self.__set_store(key, value, from_json=True)
+
+    @simple_live_guard
+    def setdefault(self, key: str, default: Any = None, /) -> Any:
+        """Return the value of store `key` if it exists, else raise `KeyError`.
+
+        Stores cannot be created implicitly without a type; use `create_store` or
+        `@store` first.
+        """
+        if key not in self.__stores:
+            raise KeyError(
+                f"Store '{key}' does not exist. "
+                "Use `syncwave.create_store(...)`, or `@syncwave.store(...)` first."
+            )
+        store_info = self.__stores[key][1]
+        with store_info.sref.lock:
+            value = self.__stores[key][0]
+            return detach(value, store_info.type_adapter)
 
     def __str__(self) -> str:
         items = ", ".join(f"{k!r}: {v[0]}" for k, v in self.__stores.items())
@@ -164,7 +319,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         raise TypeError("A `Syncwave` instance cannot be copied.")
 
     @simple_live_guard
-    def __eq__(self, other: Any, /) -> bool:
+    def __eq__(self, other: object, /) -> bool:
         return True if other is self else NotImplemented
 
     __hash__ = None
@@ -336,6 +491,24 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
         exc_tb: TracebackType | None,
     ) -> None:
         self.close()
+
+    def __delete_store(self, key: str) -> Any:
+        store_info = self.__stores[key][1]
+        watcher.unwatch(store_info.path)
+        with store_info.sref.lock:
+            value = self.__stores.pop(key)[0]
+            if is_reactive(value):
+                value.__syncwave_kill__()
+        io.remove_file(store_info.path)
+        return value
+
+    def __snapshot(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, (_, store_info) in list(self.__stores.items()):
+            with store_info.sref.lock:
+                value = self.__stores[key][0]
+                result[key] = detach(value, store_info.type_adapter)
+        return result
 
     def __create_store(self, tp: TypeForm[Any], name: str, default: Any) -> None:
         try:
