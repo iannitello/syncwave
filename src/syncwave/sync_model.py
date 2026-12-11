@@ -237,7 +237,7 @@ def sync_dataclass(
     _cls: type[T] | None = None,
     *,
     init: Literal[False] = False,
-    repr: bool = True,  # ruff: ignore[builtin-argument-shadowing]
+    repr: bool = True,  # ruff: ignore[builtin-parameter-shadowing]
     eq: bool = True,
     order: bool = False,
     unsafe_hash: Literal[False] = False,

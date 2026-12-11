@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.13.5",
     "typing-extensions>=4.16.0",
-    "watchdog>=6.0.0",
+    "watchdog>=7.1.1",
 ]
 license = "MIT"
 license-files = ["LICENSE"]
@@ -46,14 +46,14 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "fastapi[standard]>=0.165.0",
+    "fastapi[standard]>=0.167.0",
     "mkdocstrings-python>=2.0.11",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-examples>=0.0.18",
-    "ruff>=0.17.6",
-    "ty>=1.0.0",
-    "zensical>=0.1.5",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
+    "zensical>=0.1.6",
 ]
 
 [tool.ruff.format]
@@ -79,9 +79,9 @@ select = [
     "UP",  # pyupgrade
 ]
 extend-select = [
-    "non-imperative-mood",                   # D401
-    "docstring-starts-with-this",            # D404
-    "missing-blank-line-after-last-section", # D413
+    "non-imperative-docstring-summary",                # D401
+    "docstring-starts-with-this",                      # D404
+    "missing-blank-line-after-last-docstring-section", # D413
 ]
 ignore = [
     "undocumented-magic-method", # D105
@@ -94,8 +94,8 @@ pydocstyle = { convention = "google" }
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = [
-    "missing-required-import",      # I002
-    "missing-terminal-punctuation", # D415
+    "missing-required-import",                        # I002
+    "docstring-summary-without-terminal-punctuation", # D415
 ]
 "!src/**.py" = ["D"]
 "!src/__init__.py" = [
