@@ -13,6 +13,8 @@ from pydantic import ValidationError
 from syncwave import DeadReferenceError, SyncList, SyncModel, SyncState, Syncwave
 from syncwave.io import io
 
+from tests.conftest import ENCODING
+
 
 def test_lazy_watcher_startup_in_fresh_process() -> None:
     code = (
@@ -56,7 +58,7 @@ def test_create_store_defaults_and_empty_fallback_order(sw: Syncwave) -> None:
 
 
 def test_create_store_existing_file_wins_over_default(tmp_path: Path) -> None:
-    (tmp_path / "nums.json").write_text("[4, 5, 6]\n", encoding=io.ENCODING)
+    (tmp_path / "nums.json").write_text("[4, 5, 6]\n", encoding=ENCODING)
     with Syncwave(root_path=tmp_path) as sw:
         nums = sw.create_store(list[int], name="nums", default=[1, 2, 3])
         assert nums == [4, 5, 6]
@@ -88,8 +90,8 @@ def test_create_store_validation_errors(sw: Syncwave) -> None:
 
 
 def test_startup_disk_errors(tmp_path: Path) -> None:
-    (tmp_path / "broken.json").write_text("{bad json", encoding=io.ENCODING)
-    (tmp_path / "wrong.json").write_text('{"a": 1}\n', encoding=io.ENCODING)
+    (tmp_path / "broken.json").write_text("{bad json", encoding=ENCODING)
+    (tmp_path / "wrong.json").write_text('{"a": 1}\n', encoding=ENCODING)
 
     with Syncwave(root_path=tmp_path) as sw:
         with pytest.raises(ValueError, match="malformed JSON"):

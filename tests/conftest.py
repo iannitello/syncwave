@@ -9,6 +9,8 @@ from syncwave import Syncwave
 from syncwave.io import io
 from syncwave.watcher import watcher
 
+ENCODING = "utf-8"
+
 
 @pytest.fixture
 def sw(tmp_path: Path) -> Iterator[Syncwave]:

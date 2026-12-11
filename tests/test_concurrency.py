@@ -13,7 +13,8 @@ from syncwave import (
     SyncSet,
     Syncwave,
 )
-from syncwave.io import io
+
+from tests.conftest import ENCODING
 
 
 def test_concurrent_mutations_across_reactive_types(tmp_path: Path) -> None:
@@ -45,10 +46,10 @@ def test_concurrent_mutations_across_reactive_types(tmp_path: Path) -> None:
         assert len(st) == 100
 
     # After close(), every JSON file on disk must be valid and complete.
-    assert len(json.loads((tmp_path / "d.json").read_text(encoding=io.ENCODING))) == 100
-    assert len(json.loads((tmp_path / "l.json").read_text(encoding=io.ENCODING))) == 100
-    assert len(json.loads((tmp_path / "s.json").read_text(encoding=io.ENCODING))) == 100
-    assert "value" in json.loads((tmp_path / "c.json").read_text(encoding=io.ENCODING))
+    assert len(json.loads((tmp_path / "d.json").read_text(encoding=ENCODING))) == 100
+    assert len(json.loads((tmp_path / "l.json").read_text(encoding=ENCODING))) == 100
+    assert len(json.loads((tmp_path / "s.json").read_text(encoding=ENCODING))) == 100
+    assert "value" in json.loads((tmp_path / "c.json").read_text(encoding=ENCODING))
 
 
 def test_concurrent_reads_and_store_replacements(sw: Syncwave) -> None:
@@ -85,7 +86,7 @@ def test_concurrent_delete_during_file_change(tmp_path: Path) -> None:
             if i % 2 == 0:
                 store_info.path.unlink(missing_ok=True)
             else:
-                store_info.path.write_text("{bad json", encoding=io.ENCODING)
+                store_info.path.write_text("{bad json", encoding=ENCODING)
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 f_cb = pool.submit(on_file_change, store_info)
