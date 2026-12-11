@@ -16,7 +16,7 @@ from syncwave import (
 )
 from syncwave.io import io
 
-from tests.conftest import clear_self_write, wait_until, write_external
+from tests.conftest import ENCODING, clear_self_write, wait_until, write_external
 
 
 def test_external_valid_edit_updates_plain_and_reactive_stores(sw: Syncwave) -> None:
@@ -129,6 +129,6 @@ def test_watcher_ignores_read_only_events(sw: Syncwave) -> None:
 
 def _safe_json_loads(path: Path) -> object:
     try:
-        return json.loads(path.read_text(encoding=io.ENCODING))
+        return json.loads(path.read_text(encoding=ENCODING))
     except (FileNotFoundError, json.JSONDecodeError):
         return None

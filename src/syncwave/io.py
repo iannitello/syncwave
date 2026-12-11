@@ -31,7 +31,6 @@ void: Final = Void()
 
 
 class _IO:
-    ENCODING: Final[str] = "utf-8"
     DUMPS_CONFIG: Final[dict[str, Any]] = {"indent": 2, "warnings": "error"}
     DEBOUNCE_WINDOW: Final[float] = 0.05
 
@@ -98,7 +97,7 @@ class _IO:
 
         created = not path.exists()
         self.create_file(path)
-        content = path.read_text(encoding=self.ENCODING).strip()
+        content = path.read_bytes().strip()
         if content:
             value = self._deserialize(content, ta, path)
         else:
@@ -117,10 +116,10 @@ class _IO:
                 pending = self._pending_writes[path]
                 if pending.ta is ta:
                     return pending.value
-                text = self._serialize(pending.value, pending.ta)
-                return self._deserialize(text, ta, path)
-        text = path.read_text(encoding=self.ENCODING)
-        return self._deserialize(text, ta, path)
+                b = self._serialize(pending.value, pending.ta)
+                return self._deserialize(b, ta, path)
+        b = path.read_bytes()
+        return self._deserialize(b, ta, path)
 
     def dump(self, path: Path, value: Any, ta: TypeAdapter = _any_ta) -> None:
         with self._lock:
@@ -135,15 +134,15 @@ class _IO:
         with self._lock:
             if path in self._pending_writes:
                 pending = self._pending_writes[path]
-                return self._serialize(pending.value, pending.ta) + "\n"
-            return path.read_text(encoding=self.ENCODING)
+                return self._serialize(pending.value, pending.ta).decode()
+            return path.read_text("utf-8")
 
     def write_json(self, path: Path, text: str) -> None:
         # Internal test helper: cancels pending writes and writes atomically.
         with self._lock:
             if path in self._pending_writes:
                 self._pending_writes.pop(path).timer.cancel()
-            self._atomic_write(path, text, from_test=True)
+            self._atomic_write(path, text.encode(), from_test=True)
 
     def flush(self, path: Path) -> None:
         with self._lock:
@@ -151,8 +150,8 @@ class _IO:
             if pending is None:
                 return
             pending.timer.cancel()
-            text = self._serialize(pending.value, pending.ta)
-            self._atomic_write(path, text)
+            b = self._serialize(pending.value, pending.ta)
+            self._atomic_write(path, b)
 
     def _scheduled_write(self, path: Path) -> None:
         with self._lock:
@@ -164,20 +163,19 @@ class _IO:
 
             # Only guarded `_serialize`: runs on a timer thread (useless traceback).
             try:
-                text = self._serialize(pending.value, pending.ta)
+                b = self._serialize(pending.value, pending.ta)
             except PydanticSerializationError as e:
                 # Failing here is a bug: values from a store must serialize.
                 err = f"An invalid value reached the store: '{path}'."
                 unreachable(err, from_=e)
 
-            self._atomic_write(path, text)
+            self._atomic_write(path, b)
 
-    def _atomic_write(self, path: Path, text: str, *, from_test: bool = False) -> None:
+    def _atomic_write(self, path: Path, b: bytes, *, from_test: bool = False) -> None:
         fd, tmp_path = mkstemp(prefix=watcher.TMP_FILE_PREFIX, dir=path.parent)
         try:
-            with os.fdopen(fd, "w", encoding=self.ENCODING) as tmp_file:
-                tmp_file.write(text)
-                tmp_file.write("\n")
+            with os.fdopen(fd, "wb") as tmp_file:
+                tmp_file.write(b)
                 tmp_file.flush()
                 os.fsync(tmp_file.fileno())
 
@@ -195,15 +193,15 @@ class _IO:
                 f"Temporary file '{tmp_path}' removed. Original error: {e}"
             ) from e
 
-    def _serialize(self, value: Any, ta: TypeAdapter) -> str:
-        return ta.dump_json(value, **self.DUMPS_CONFIG).decode(self.ENCODING)
+    def _serialize(self, value: Any, ta: TypeAdapter) -> bytes:
+        return ta.dump_json(value, **self.DUMPS_CONFIG) + b"\n"
 
-    def _deserialize(self, text: str, ta: TypeAdapter, path: Path) -> Any:
+    def _deserialize(self, b: bytes, ta: TypeAdapter, path: Path) -> Any:
         try:
-            value = ta.validate_json(text)
+            value = ta.validate_json(b)
         except ValidationError as e:
             try:
-                self._any_ta.validate_json(text)
+                self._any_ta.validate_json(b)
             except ValidationError:
                 raise ValueError(f"File '{path}' contains malformed JSON.") from None
             raise ValueError(f"File '{path}' contains unexpected data type.") from e

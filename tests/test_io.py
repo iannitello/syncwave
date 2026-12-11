@@ -11,6 +11,8 @@ from syncwave import SyncList, Syncwave
 from syncwave.io import io, void
 from syncwave.watcher import watcher
 
+from tests.conftest import ENCODING
+
 
 class _UnserializableDefault(BaseModel):
     bad: object = Field(default_factory=object)
@@ -29,7 +31,7 @@ def test_read_json_matches_pending_and_flushed(sw: Syncwave) -> None:
     io.flush(path)
     flushed_text = io.read_json(path)
     assert flushed_text == pending_text
-    assert path.read_text(encoding=io.ENCODING) == flushed_text
+    assert path.read_text(encoding=ENCODING) == flushed_text
 
 
 def test_write_json_cancels_pending_dump_and_writes_atomically(tmp_path: Path) -> None:
@@ -44,12 +46,12 @@ def test_write_json_cancels_pending_dump_and_writes_atomically(tmp_path: Path) -
     # Wait longer than DEBOUNCE_WINDOW to prove the cancelled timer never overwrites.
     sleep(io.DEBOUNCE_WINDOW * 3)
     assert json.loads(io.read_json(path)) == [99]
-    assert json.loads(path.read_text(encoding=io.ENCODING)) == [99]
+    assert json.loads(path.read_text(encoding=ENCODING)) == [99]
 
 
 def test_write_json_does_not_mark_self_write(tmp_path: Path) -> None:
     path = tmp_path / "ext.json"
-    path.write_text("[]\n", encoding=io.ENCODING)
+    path.write_text("[]\n", encoding=ENCODING)
 
     handler = watcher._event_handler
     with handler._lock:
@@ -69,11 +71,11 @@ def test_dump_debounces_and_flush_is_idempotent(tmp_path: Path) -> None:
         io.dump(path, [i], ta)
 
     io.flush(path)
-    assert json.loads(path.read_text(encoding=io.ENCODING)) == [4]
+    assert json.loads(path.read_text(encoding=ENCODING)) == [4]
 
     # Calling flush again with nothing pending is a no-op.
     io.flush(path)
-    assert json.loads(path.read_text(encoding=io.ENCODING)) == [4]
+    assert json.loads(path.read_text(encoding=ENCODING)) == [4]
 
 
 def test_load_reads_pending_and_disk(tmp_path: Path) -> None:
@@ -130,16 +132,16 @@ def test_deserialize_error_modes(tmp_path: Path) -> None:
     path = tmp_path / "bad.json"
     ta = TypeAdapter(list[int])
 
-    path.write_text("{not valid json", encoding=io.ENCODING)
+    path.write_text("{not valid json", encoding=ENCODING)
     with pytest.raises(ValueError, match="malformed JSON"):
         io.load(path, ta)
 
-    path.write_text('{"a": 1}', encoding=io.ENCODING)
+    path.write_text('{"a": 1}', encoding=ENCODING)
     with pytest.raises(ValueError, match="unexpected data type") as exc_info:
         io.load(path, ta)
     assert isinstance(exc_info.value.__cause__, ValidationError)
 
-    path.write_text("{}", encoding=io.ENCODING)
+    path.write_text("{}", encoding=ENCODING)
     with pytest.raises(ValueError, match="cannot be serialized"):
         io.load(path, TypeAdapter(_UnserializableDefault))
 
