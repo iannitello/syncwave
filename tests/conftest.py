@@ -7,7 +7,6 @@ from time import monotonic, sleep
 import pytest
 from syncwave import Syncwave
 from syncwave.io import io
-from syncwave.watcher import watcher
 
 ENCODING = "utf-8"
 
@@ -35,15 +34,7 @@ def wait_until(
     assert predicate()
 
 
-def clear_self_write(path: Path) -> None:
-    # Speed up file-sync tests without waiting out the 0.5s SELF_WRITE_WINDOW.
-    handler = watcher._event_handler
-    with handler._lock:
-        handler._self_writes_ts.pop(path.resolve(), None)
-
-
 def write_external(path: Path, text: str) -> None:
-    # Flush any pending debounced write first, clear the self-write window, then write.
+    # Flush any pending debounced write first, then write externally.
     io.flush(path)
-    clear_self_write(path)
     io.write_json(path, text)

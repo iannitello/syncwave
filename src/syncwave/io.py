@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, mkstemp
 from threading import Lock, Timer
 from typing import Any, Final
+from zlib import crc32
 
 from pydantic import TypeAdapter, ValidationError
 from pydantic_core import PydanticSerializationError
@@ -24,21 +25,20 @@ class PendingWrite:
     timer: Timer
 
 
-class Void: ...
-
-
-void: Final = Void()
+void: Final = object()
+self_write: Final = object()
 
 
 class _IO:
     DUMPS_CONFIG: Final[dict[str, Any]] = {"indent": 2, "warnings": "error"}
     DEBOUNCE_WINDOW: Final[float] = 0.05
 
-    _any_ta = TypeAdapter(Any)
+    _ta = TypeAdapter(Any)
 
     def __init__(self) -> None:
         self._lock = Lock()
         self._pending_writes: dict[Path, PendingWrite] = {}
+        self._checksum: dict[Path, tuple[int, int]] = {}
 
     def file_name_guard(self, name: str) -> None:
         # assumes name is already validated to be a non-empty string
@@ -86,15 +86,10 @@ class _IO:
         with self._lock:
             if path in self._pending_writes:
                 self._pending_writes.pop(path).timer.cancel()
+            self._checksum.pop(path, None)
             path.unlink(missing_ok=True)
 
-    def init_json(
-        self,
-        path: Path,
-        ta: TypeAdapter = _any_ta,
-        default: Any | Void = void,
-    ) -> Any | Void:
-
+    def init_json(self, path: Path, ta: TypeAdapter = _ta, default: Any = void) -> Any:
         created = not path.exists()
         self.create_file(path)
         content = path.read_bytes().strip()
@@ -109,8 +104,8 @@ class _IO:
         self._atomic_write(path, self._serialize(value, ta))
         return value
 
-    def load(self, path: Path, ta: TypeAdapter = _any_ta) -> Any:
-        # never returns EmptyFile, it throws an error if the file is empty
+    def load(self, path: Path, ta: TypeAdapter = _ta) -> Any:
+        # never returns `void`, it throws an error if the file is empty
         with self._lock:
             if path in self._pending_writes:
                 pending = self._pending_writes[path]
@@ -119,9 +114,12 @@ class _IO:
                 b = self._serialize(pending.value, pending.ta)
                 return self._deserialize(b, ta, path)
         b = path.read_bytes()
+        checksum = self._checksum.get(path)
+        if checksum is not None and checksum[0] == len(b) and checksum[1] == crc32(b):
+            return self_write
         return self._deserialize(b, ta, path)
 
-    def dump(self, path: Path, value: Any, ta: TypeAdapter = _any_ta) -> None:
+    def dump(self, path: Path, value: Any, ta: TypeAdapter = _ta) -> None:
         with self._lock:
             if path in self._pending_writes:
                 self._pending_writes[path].timer.cancel()
@@ -153,6 +151,10 @@ class _IO:
             b = self._serialize(pending.value, pending.ta)
             self._atomic_write(path, b)
 
+    def clear_self_write(self, path: Path) -> None:
+        with self._lock:
+            self._checksum.pop(path, None)
+
     def _scheduled_write(self, path: Path) -> None:
         with self._lock:
             # `cancel()` is best effort: this could run with a missing pending write.
@@ -166,8 +168,7 @@ class _IO:
                 b = self._serialize(pending.value, pending.ta)
             except PydanticSerializationError as e:
                 # Failing here is a bug: values from a store must serialize.
-                err = f"An invalid value reached the store: '{path}'."
-                unreachable(err, from_=e)
+                unreachable(f"An invalid value reached the store: '{path}'.", from_=e)
 
             self._atomic_write(path, b)
 
@@ -179,15 +180,15 @@ class _IO:
                 tmp_file.flush()
                 os.fsync(tmp_file.fileno())
 
-            # Atomically replace the target file
             if not from_test:
-                watcher.mark_self_write(path)
-            os.replace(tmp_path, path)
+                self._checksum[path] = (len(b), crc32(b))
+            os.replace(tmp_path, path)  # atomically replace the target file
 
         except Exception as e:
             # Attempt to remove temporary file on error
             with contextlib.suppress(OSError):
                 os.remove(tmp_path)
+            self._checksum.pop(path, None)
             raise OSError(
                 f"Failed to write JSON to '{path}'. "
                 f"Temporary file '{tmp_path}' removed. Original error: {e}"
@@ -201,7 +202,7 @@ class _IO:
             value = ta.validate_json(b)
         except ValidationError as e:
             try:
-                self._any_ta.validate_json(b)
+                self._ta.validate_json(b)
             except ValidationError:
                 raise ValueError(f"File '{path}' contains malformed JSON.") from None
             raise ValueError(f"File '{path}' contains unexpected data type.") from e
@@ -214,7 +215,7 @@ class _IO:
             raise ValueError(err) from e
         return value
 
-    def _get_default(self, ta: TypeAdapter) -> Any | Void:
+    def _get_default(self, ta: TypeAdapter) -> Any:
         defaults = [{}, [], "", None]
         for default in defaults:
             try:
