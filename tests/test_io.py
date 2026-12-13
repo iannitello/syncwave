@@ -8,8 +8,7 @@ from time import sleep
 import pytest
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from syncwave import SyncList, Syncwave
-from syncwave.io import io, void
-from syncwave.watcher import watcher
+from syncwave.io import io, self_write, void
 
 from tests.conftest import ENCODING
 
@@ -51,15 +50,14 @@ def test_write_json_cancels_pending_dump_and_writes_atomically(tmp_path: Path) -
 
 def test_write_json_does_not_mark_self_write(tmp_path: Path) -> None:
     path = tmp_path / "ext.json"
+    ta = TypeAdapter(list[int])
     path.write_text("[]\n", encoding=ENCODING)
 
-    handler = watcher._event_handler
-    with handler._lock:
-        handler._self_writes_ts.pop(path.resolve(), None)
-
+    io.clear_self_write(path)
     io.write_json(path, "[1, 2]")
-    with handler._lock:
-        assert path.resolve() not in handler._self_writes_ts
+    with io._lock:
+        assert path not in io._checksum
+    assert io.load(path, ta) == [1, 2]
 
 
 def test_dump_debounces_and_flush_is_idempotent(tmp_path: Path) -> None:
@@ -84,6 +82,11 @@ def test_load_reads_pending_and_disk(tmp_path: Path) -> None:
     ta_tuple = TypeAdapter(tuple[int, ...])
     io.init_json(path, ta_list, default=[1, 2])
 
+    # Unmodified disk bytes matching the last self-write return the sentinel.
+    assert io.load(path, ta_list) is self_write
+
+    # Clearing the checksum allows loading the same bytes from disk.
+    io.clear_self_write(path)
     assert io.load(path, ta_list) == [1, 2]
 
     # Pending write with same TypeAdapter returns the pending value directly.
@@ -92,8 +95,13 @@ def test_load_reads_pending_and_disk(tmp_path: Path) -> None:
     # Pending write with a different TypeAdapter round-trips through JSON.
     assert io.load(path, ta_tuple) == (3, 4)
 
+    # Flushing records the new checksum, so load detects the self-write.
     io.flush(path)
-    assert io.load(path, ta_list) == [3, 4]
+    assert io.load(path, ta_list) is self_write
+
+    # An external write changes the disk bytes and is loaded normally.
+    io.write_json(path, "[5, 6]")
+    assert io.load(path, ta_list) == [5, 6]
 
 
 def test_remove_file_cancels_pending_and_rejects_dir(tmp_path: Path) -> None:

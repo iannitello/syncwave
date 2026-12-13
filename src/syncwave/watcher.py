@@ -4,7 +4,7 @@ from collections.abc import Callable as F
 from functools import partial
 from pathlib import Path
 from threading import Lock, Timer
-from time import monotonic, sleep
+from time import sleep
 from typing import Any, Final
 
 from watchdog.events import (
@@ -103,9 +103,6 @@ class _Watcher:
                 self._observer.unschedule(watch)
                 del self._watched_dirs[dir_path]
 
-    def mark_self_write(self, file_path: FilePath) -> None:
-        self._event_handler.mark_self_write(file_path)
-
     def _get_watched_dirs(self) -> dict[DirPath, set[FilePath]]:
         with self._lock:
             return {
@@ -130,14 +127,12 @@ class _Watcher:
 
 class _EventHandler(FileSystemEventHandler):
     DEBOUNCE_WINDOW: Final[float] = 0.05
-    SELF_WRITE_WINDOW: Final[float] = 0.5
 
     def __init__(self, watcher: _Watcher) -> None:
         self._watcher = watcher
         self._lock = Lock()
         self._callbacks: dict[FilePath, Callback] = {}
         self._debounce_timers: dict[FilePath, Timer] = {}
-        self._self_writes_ts: dict[FilePath, float] = {}
 
     def set_callback(self, file_path: FilePath, callback: Callback) -> None:
         with self._lock:
@@ -147,17 +142,7 @@ class _EventHandler(FileSystemEventHandler):
         with self._lock:
             if timer := self._debounce_timers.pop(file_path, None):
                 timer.cancel()
-            self._self_writes_ts.pop(file_path, None)
             self._callbacks.pop(file_path, None)
-
-    def mark_self_write(self, file_path: FilePath) -> None:
-        with self._lock:
-            self._self_writes_ts[file_path] = monotonic()
-
-    def _is_self_write(self, file_path: FilePath) -> bool:
-        # caller must hold the lock
-        ts = self._self_writes_ts.get(file_path)
-        return ts is not None and monotonic() - ts < self.SELF_WRITE_WINDOW
 
     def dispatch(self, event: FileSystemEvent) -> None:
         if event.is_directory:
@@ -181,7 +166,7 @@ class _EventHandler(FileSystemEventHandler):
 
     def _on_file_modified(self, file_path: FilePath) -> None:
         with self._lock:
-            if file_path not in self._callbacks or self._is_self_write(file_path):
+            if file_path not in self._callbacks:
                 return
 
             if timer := self._debounce_timers.get(file_path):

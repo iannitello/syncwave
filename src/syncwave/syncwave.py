@@ -16,7 +16,6 @@ from typing import (
     NoReturn,
     Self,
     TypeVar,
-    cast,
     overload,
 )
 from typing_extensions import TypeForm
@@ -25,7 +24,7 @@ from pydantic import BaseModel, PydanticSchemaGenerationError, TypeAdapter
 from pydantic.dataclasses import is_pydantic_dataclass
 
 from .errors import unreachable
-from .io import io, void
+from .io import io, self_write, void
 from .ownership import detach, ingest
 from .reactive import (
     Context,
@@ -475,6 +474,7 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
                 with store_info.sref.lock:
                     del self.__stores[name]
                     io.flush(store_info.path)
+                    io.clear_self_write(store_info.path)
                     if is_reactive(value):
                         value.__syncwave_kill__()
         finally:
@@ -527,7 +527,6 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
 
         if value is void:
             raise ValueError(f"Unable to create store '{name}' without a default.")
-        value = cast(Any, value)  # removes the EmptyFileType for type checking
 
         sref = StoreRef(lock=RLock(), on_change=partial(self.__on_store_change, name))
         store_info = StoreInfo(name, path, type_adapter, sref, ctx)
@@ -552,6 +551,8 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
     def __on_file_change(self, store_info: StoreInfo) -> None:
         try:
             new_value = io.load(store_info.path, store_info.type_adapter)
+            if new_value is self_write:
+                return
         except (FileNotFoundError, ValueError):
             with store_info.sref.lock:
                 if store_info.name not in self.__stores:
