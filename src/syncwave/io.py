@@ -31,7 +31,7 @@ self_write: Final = object()
 
 class _IO:
     DUMPS_CONFIG: Final[dict[str, Any]] = {"indent": 2, "warnings": "error"}
-    DEBOUNCE_WINDOW: Final[float] = 0.05
+    DEBOUNCE_WINDOW: Final[float] = 0.02
 
     _ta = TypeAdapter(Any)
 
@@ -106,13 +106,6 @@ class _IO:
 
     def load(self, path: Path, ta: TypeAdapter = _ta) -> Any:
         # never returns `void`, it throws an error if the file is empty
-        with self._lock:
-            if path in self._pending_writes:
-                pending = self._pending_writes[path]
-                if pending.ta is ta:
-                    return pending.value
-                b = self._serialize(pending.value, pending.ta)
-                return self._deserialize(b, ta, path)
         b = path.read_bytes()
         checksum = self._checksum.get(path)
         if checksum is not None and checksum[0] == len(b) and checksum[1] == crc32(b):

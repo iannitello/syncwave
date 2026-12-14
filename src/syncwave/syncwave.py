@@ -560,7 +560,6 @@ class Syncwave(MutableMapping[str, Any], Reactive, _syncwave=True):
                 old_value = self.__stores[store_info.name][0]
                 io.dump(store_info.path, old_value, store_info.type_adapter)
                 return
-
         with store_info.sref.lock:
             if store_info.name not in self.__stores:
                 return  # store was deleted, ignore this event
