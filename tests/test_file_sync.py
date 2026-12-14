@@ -161,6 +161,53 @@ def test_self_writes_do_not_trigger_spurious_reloads(
     assert deserialize_calls >= 1
 
 
+def test_external_edit_reformats_to_canonical_json(sw: Syncwave) -> None:
+    nums = sw.create_store(SyncList[int], name="nums", default=[1])
+    path = sw.root_path / "nums.json"
+
+    write_external(path, "[10,20,30]")
+    wait_until(lambda: list(nums) == [10, 20, 30])
+    wait_until(
+        lambda: path.read_text(encoding=ENCODING) == "[\n  10,\n  20,\n  30\n]\n"
+    )
+
+
+def test_external_edit_during_pending_write_is_applied(
+    sw: Syncwave, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nums = sw.create_store(SyncList[int], name="nums", default=[1])
+    path = sw.root_path / "nums.json"
+    io.flush(path)
+
+    # Stretch debounce so the Python mutation stays pending while the disk edit arrives.
+    monkeypatch.setattr(io, "DEBOUNCE_WINDOW", 0.5)
+    nums.append(2)
+
+    path.write_text("[99]\n", encoding=ENCODING)
+    wait_until(lambda: list(nums) == [99])
+    io.flush(path)
+    assert json.loads(path.read_text(encoding=ENCODING)) == [99]
+
+
+def test_self_write_echo_does_not_drop_newer_pending_write(
+    sw: Syncwave, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nums = sw.create_store(SyncList[int], name="nums", default=[1])
+    path = sw.root_path / "nums.json"
+
+    # First write lands on disk; its OS echo arrives via watchdog shortly after.
+    nums.append(2)
+    io.flush(path)
+
+    # Queue a newer Python write before the echo of `[1, 2]` finishes debouncing.
+    monkeypatch.setattr(io, "DEBOUNCE_WINDOW", 0.2)
+    nums.append(3)
+
+    # Wait past both watchdog debounce and io debounce: `[1, 2, 3]` must reach disk.
+    wait_until(lambda: _safe_json_loads(path) == [1, 2, 3])
+    assert list(nums) == [1, 2, 3]
+
+
 def test_file_deletion_right_after_python_write_is_repaired(sw: Syncwave) -> None:
     nums = sw.create_store(SyncList[int], name="nums", default=[4, 5])
     path = sw.root_path / "nums.json"

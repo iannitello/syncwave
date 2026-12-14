@@ -76,10 +76,9 @@ def test_dump_debounces_and_flush_is_idempotent(tmp_path: Path) -> None:
     assert json.loads(path.read_text(encoding=ENCODING)) == [4]
 
 
-def test_load_reads_pending_and_disk(tmp_path: Path) -> None:
+def test_load_reads_disk_without_cancelling_pending(tmp_path: Path) -> None:
     path = tmp_path / "data.json"
     ta_list = TypeAdapter(list[int])
-    ta_tuple = TypeAdapter(tuple[int, ...])
     io.init_json(path, ta_list, default=[1, 2])
 
     # Unmodified disk bytes matching the last self-write return the sentinel.
@@ -89,19 +88,26 @@ def test_load_reads_pending_and_disk(tmp_path: Path) -> None:
     io.clear_self_write(path)
     assert io.load(path, ta_list) == [1, 2]
 
-    # Pending write with same TypeAdapter returns the pending value directly.
+    # Pending writes do not shadow disk reads, and reading disk does not cancel them.
     io.dump(path, [3, 4], ta_list)
-    assert io.load(path, ta_list) == [3, 4]
-    # Pending write with a different TypeAdapter round-trips through JSON.
-    assert io.load(path, ta_tuple) == (3, 4)
+    assert io.load(path, ta_list) == [1, 2]
 
     # Flushing records the new checksum, so load detects the self-write.
     io.flush(path)
+    assert json.loads(path.read_text(encoding=ENCODING)) == [3, 4]
     assert io.load(path, ta_list) is self_write
 
-    # An external write changes the disk bytes and is loaded normally.
-    io.write_json(path, "[5, 6]")
+    # A self-write echo while a newer write is pending must not cancel it.
+    io.dump(path, [3, 4, 5], ta_list)
+    assert io.load(path, ta_list) is self_write
+    sleep(io.DEBOUNCE_WINDOW * 3)
+    assert json.loads(path.read_text(encoding=ENCODING)) == [3, 4, 5]
+
+    # An external write changes the disk bytes and is loaded even with a pending write.
+    io.dump(path, [7, 8], ta_list)
+    path.write_text("[5, 6]\n", encoding=ENCODING)
     assert io.load(path, ta_list) == [5, 6]
+    io.flush(path)
 
 
 def test_remove_file_cancels_pending_and_rejects_dir(tmp_path: Path) -> None:
